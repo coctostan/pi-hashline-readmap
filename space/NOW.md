@@ -1,5 +1,4 @@
 # Now
-- [read-edit-ab](arcs/read-edit-ab.md) (Read and edit are measured against the alternatives): a recorded six-arm run of Hashline's `read`, `edit` and `write` against Pi's built-ins and bash, for the owner to decide on
 
 ## Next
 - Ruled by the owner 2026-11-19 (chat), from read-edit-ab (Read and edit are measured against the alternatives)'s slice 5 (Read and edit run is recorded): Hashline's `read`, `edit` and `write` stay on by default (`space/decisions/0010-read-edit-write-stay-hashline.md`). Open, the owner's call: where Hashline's arm spends its extra input tokens (tool declarations or `read`'s line prefixes, measurable without a model run), and whether a run on Opus 5.5 or with thinking on follows
