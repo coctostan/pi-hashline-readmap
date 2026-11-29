@@ -4,7 +4,7 @@ Find files recursively by name. Uses glob patterns by default, respects nested `
 
 ## Parameters
 
-- `pattern` — required. Glob by default; with `regex: true`, JavaScript regex against each basename.
+- `pattern` — required. Glob by default: one without `/`, such as `*.ts`, matches each basename at any depth; one with `/` matches the path from `path`, as in Pi's find, so `src/*.ts` finds `src/a.ts` but not `pkg/src/b.ts`, `**/src/*.ts` finds both, `src/**` finds what is under `src` but not `src` itself, a leading `./` is dropped, and an absolute pattern matches as given. An all-lowercase glob ignores case. With `regex: true`, a JavaScript regex against each basename.
 - `path` — directory to search, default cwd. Relative paths resolve against cwd; absolute paths and existing path expansion use the normal path utilities.
 - `type` — `"file"` default, `"dir"`, or `"any"`.
 - `limit` — max returned entries after filtering/sorting, default 1000.
@@ -18,7 +18,7 @@ Find files recursively by name. Uses glob patterns by default, respects nested `
 One path from the cwd per line: `find("*.ts", path: "src/readmap")` prints `src/readmap/mappers/go.ts`, not `mappers/go.ts`. An entry outside the cwd prints its absolute path, one starting with `@` or `~` prints behind `./` (read and edit would expand that prefix), and the cwd itself as `./`. Directories end with `/`. If results exceed `limit` or 50 KB, output says it was truncated.
 Filtering and sorting happen before `limit`, so queries like largest/newest files work as expected.
 
-Use `find` for recursive file-name discovery, `ls` for one directory, and `grep` for file contents. Remember: `pattern` matches basenames, not full paths. A pattern containing `/` (e.g. `src/*.ts`) will not match — scope the directory via `path:` instead (e.g. `find("*.ts", path: "src/readmap")`). When a slash-containing glob returns nothing, the result includes a hint to this effect.
+Use `find` for recursive file-name discovery, `ls` for one directory, and `grep` for file contents. A pattern with `/` is read from `path`, not from the cwd: with `path: "pkg"`, `src/*.ts` finds `pkg/src/b.ts`.
 
 ### Composing discovery with read/edit
 

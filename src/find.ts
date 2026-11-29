@@ -26,7 +26,7 @@ const FIND_PROMPT_METADATA = defineToolPromptMetadata({
   promptSnippet: "Find files recursively by name, respecting gitignore",
   promptGuidelines: [
     "Use find for recursive file-name discovery; use ls for one directory.",
-    "Use find path plus basename pattern rather than shell find commands.",
+    "Use find path plus a glob pattern rather than shell find commands.",
     "Use find filters and sorting before limit for newest/largest file queries.",
   ],
 });
@@ -86,7 +86,7 @@ async function loadGitignore(dir: string): Promise<any | null> {
 
 async function findWithNodeFallback(
   searchPath: string,
-  matcher: (basename: string) => boolean,
+  matcher: (relPath: string) => boolean,
   type: "file" | "dir" | "any",
   maxDepth?: number,
 ): Promise<FindEntry[]> {
@@ -136,12 +136,12 @@ async function findWithNodeFallback(
       if (ignored) continue;
 
       if (dirent.isDirectory()) {
-        if ((type === "dir" || type === "any") && matcher(dirent.name)) {
+        if ((type === "dir" || type === "any") && matcher(relFromRoot)) {
           entries.push({ path: relFromRoot, type: "dir" });
         }
         await walk(fullPath, depth + 1, localIgnores);
       } else {
-        if ((type === "file" || type === "any") && matcher(dirent.name)) {
+        if ((type === "file" || type === "any") && matcher(relFromRoot)) {
           entries.push({ path: relFromRoot, type: "file" });
         }
       }
@@ -162,13 +162,13 @@ async function findWithNodeFallback(
 async function findWithFd(
   searchPath: string,
   pattern: string,
+  ignoreCase: boolean,
   type: "file" | "dir" | "any",
   maxDepth?: number,
 ): Promise<FindEntry[]> {
   return new Promise((resolve_, reject) => {
     const args: string[] = [
       "--glob",
-      pattern,
       "--hidden",
       "--exclude",
       ".git",
@@ -181,7 +181,17 @@ async function findWithFd(
 
     if (maxDepth !== undefined) args.push("--max-depth", String(maxDepth));
 
-    args.push(".");
+    // As in Pi 1.7.0's find: fd's --full-path matches the absolute path, so a relative path pattern is
+    // prefixed with the glob-escaped search path, and smart case is set from the pattern alone.
+    let fdPattern = pattern;
+    if (pattern.includes("/")) {
+      args.push("--full-path");
+      if (!isAbsolute(pattern)) {
+        fdPattern = `${searchPath.replace(/\/+$/, "").replace(/[\\*?[\]{}]/g, "\\$&")}/${pattern}`;
+        if (ignoreCase) args.push("--ignore-case");
+      }
+    }
+    args.push("--", fdPattern, searchPath);
 
     execFile("fd", args, { maxBuffer: 10 * 1024 * 1024, cwd: searchPath }, (err, stdout, _stderr) => {
       if (err && !stdout) {
@@ -198,12 +208,8 @@ async function findWithFd(
       const entries: FindEntry[] = [];
 
       for (const line of lines) {
-        // fd outputs paths relative to its search directory
-        let relPath = normalizePath(line.trim());
-        // Remove leading ./ if present
-        if (relPath.startsWith("./")) relPath = relPath.slice(2);
-        // Remove trailing / (fd adds it for directories)
-        if (relPath.endsWith("/")) relPath = relPath.slice(0, -1);
+        // fd prints absolute paths under the absolute search root; relative() also drops a directory's trailing /
+        const relPath = normalizePath(relative(searchPath, line.trim()));
         if (!relPath || relPath.startsWith("..")) continue;
 
         if (type === "file") {
@@ -231,7 +237,7 @@ async function findWithFd(
 
 async function findWithFdRegex(
   searchPath: string,
-  matcher: (basename: string) => boolean,
+  matcher: (relPath: string) => boolean,
   type: "file" | "dir" | "any",
   maxDepth?: number,
 ): Promise<FindEntry[]> {
@@ -262,8 +268,7 @@ async function findWithFdRegex(
         const hadTrailingSlash = relPath.endsWith("/");
         if (hadTrailingSlash) relPath = relPath.slice(0, -1);
         if (!relPath || relPath.startsWith("..")) continue;
-        const name = relPath.split("/").pop() ?? relPath;
-        if (!matcher(name)) continue;
+        if (!matcher(relPath)) continue;
         if (type === "file") entries.push({ path: relPath, type: "file" });
         else if (type === "dir") entries.push({ path: relPath, type: "dir" });
         else if (hadTrailingSlash) entries.push({ path: relPath, type: "dir" });
@@ -284,9 +289,6 @@ function formatOutput(
 ): string {
   if (entries.length === 0 && !truncated) {
     let text = `No files found matching pattern: ${pattern}`;
-    if (pattern.includes("/")) {
-      text += `\nHint: find matches basenames, not paths \u2014 drop the directory segment or pass it via path: (e.g. find("*.ts", path: "src/readmap")).`;
-    }
     if (showFdHint) {
       text += "\nHint: Install fd for faster file discovery: brew install fd";
     }
@@ -315,7 +317,7 @@ function formatOutput(
 
 const FIND_PARAMETERS = withLegacyRequiredOrder(Type.Object(
   {
-    pattern: Type.String({ description: "Glob/basename; JavaScript regex when regex is true" }),
+    pattern: Type.String({ description: "Glob relative to path; JS regex when regex" }),
     path: Type.Optional(Type.String({ description: "Search root; relative to cwd; default cwd" })),
     limit: Type.Optional(
       Type.Union(
@@ -505,7 +507,12 @@ export function registerFindTool(pi: ExtensionAPI) {
       const showFdHint = !useFd && !_testable.fdHintShown;
       if (showFdHint) _testable.fdHintShown = true;
 
-      let matcher: (basename: string) => boolean;
+      // Pi 1.7.0's glob rules: a leading ./ is dropped, a pattern with / matches the path from the
+      // search root (an absolute one as given), and an all-lowercase pattern ignores case.
+      const globPattern = pattern.replace(/^(?:\.\/)+/, "");
+      const ignoreCase = globPattern === globPattern.toLowerCase();
+      const nameOf = (relPath: string) => relPath.slice(relPath.lastIndexOf("/") + 1);
+      let matcher: (relPath: string) => boolean;
       if (params.regex) {
         let re: RegExp;
         try {
@@ -527,17 +534,25 @@ export function registerFindTool(pi: ExtensionAPI) {
             },
           };
         }
-        matcher = (basename: string) => re.test(basename);
+        matcher = (relPath: string) => re.test(nameOf(relPath));
       } else {
         const picomatch = (await import("picomatch" as any)).default;
-        const isMatch = picomatch(pattern, { basename: true, dot: true });
-        matcher = (basename: string) => isMatch(basename);
+        if (!globPattern.includes("/")) {
+          const isMatch = picomatch(globPattern, { dot: true, nocase: ignoreCase });
+          matcher = (relPath: string) => isMatch(nameOf(relPath));
+        } else {
+          // fd's src/** excludes src itself; picomatch's includes it.
+          const isMatch = picomatch(globPattern.replace(/\/\*\*$/, "/**/*"), { dot: true, nocase: ignoreCase });
+          matcher = isAbsolute(globPattern)
+            ? (relPath: string) => isMatch(normalizePath(join(searchPath, relPath)))
+            : isMatch;
+        }
       }
       let allEntries: FindEntry[];
       if (useFd) {
         allEntries = params.regex
           ? await findWithFdRegex(searchPath, matcher, type, params.maxDepth)
-          : await findWithFd(searchPath, pattern, type, params.maxDepth);
+          : await findWithFd(searchPath, globPattern, ignoreCase, type, params.maxDepth);
       } else {
         allEntries = await findWithNodeFallback(searchPath, matcher, type, params.maxDepth);
       }

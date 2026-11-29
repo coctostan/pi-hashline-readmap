@@ -116,7 +116,7 @@ ls({ path: "src", glob: "*.ts" })
 find({ pattern: "*.test.ts", path: "tests", maxDepth: 2 })
 ```
 
-Normal grep output has anchors; summary mode has counts only. `ls` lists one directory; `find` recurses by basename and respects `.gitignore`. Both are deferred: a default session declares neither, so name them with `--tools +ls,+find` or `defaultTools`, load them with `tool_search`, or call them from codemode scripts, where they are always callable. Deprecated `nu` still registers when Nushell is available; prefer [tested source, discovery, and CLI composition recipes](docs/codemode-recipes.md) for general exploration.
+Normal grep output has anchors; summary mode has counts only. `ls` lists one directory; `find` recurses by basename, `/` globs from `path`, and respects `.gitignore`. Both are deferred: a default session declares neither, so name them with `--tools +ls,+find` or `defaultTools`, load them with `tool_search`, or call them from codemode scripts, where they are always callable. Deprecated `nu` still registers when Nushell is available; prefer [tested source, discovery, and CLI composition recipes](docs/codemode-recipes.md) for general exploration.
 
 `ast_search` patterns may start with `-` (`--$A`, `-$A`). A pattern ast-grep cannot parse returns `Pattern failed to parse: …` instead of "No matches found", and empty patterns are rejected up front.
 

@@ -9,7 +9,7 @@ describe("provider-visible find constraints", () => {
   it("states directory, numeric, regex, date, and size domains", async () => {
     const find = registerFindTool({ registerTool() {} } as any) as any;
     const p = find.parameters.properties;
-    expect(p.pattern.description).toBe("Glob/basename; JavaScript regex when regex is true");
+    expect(p.pattern.description).toBe("Glob relative to path; JS regex when regex");
     expect(p.path.description).toBe(EXPECTED_PARAMETER_DESCRIPTIONS.find["$.properties.path"]);
     expect(p.limit.description).toBe("Positive int or obvious base-10 numeric string");
     expect(p.maxDepth.description).toBe("Non-negative int; runtime also accepts base-10 strings");
