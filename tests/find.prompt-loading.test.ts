@@ -26,11 +26,12 @@ describe("find prompt loading", () => {
     expect(firstParagraph(resolve("prompts/find.md"))).toContain("nested `.gitignore`");
   });
 
-  it("documents basename matching, filters, sorting, and limit order", () => {
+  it("documents basename and path matching, filters, sorting, and limit order", () => {
     const content = readFileSync(resolve("prompts/find.md"), "utf8");
 
     expect(content).toContain("regex: true");
     expect(content).toContain("basename");
+    expect(content).toContain("matches the path from `path`");
     expect(content).toContain("modified strictly after");
     expect(content).toContain("Filtering and sorting happen before `limit`");
     expect(content).toContain("minSize");

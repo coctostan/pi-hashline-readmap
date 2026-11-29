@@ -80,7 +80,7 @@ export const EXPECTED_PARAMETER_DESCRIPTIONS: Record<string, Record<string, stri
       },
       grep: {
         "$.properties.errorMode": "throw default; value returns coded tool failures only",
-        "$.properties.pattern": "Pattern to search", "$.properties.path": "Search path", "$.properties.glob": "Glob filter",
+        "$.properties.pattern": "Pattern to search", "$.properties.path": "Search path", "$.properties.glob": "Glob relative to path",
         "$.properties.ignoreCase": "Ignore case", "$.properties.literal": "Treat pattern literally",
         "$.properties.context.anyOf[0]": "Non-negative int or obvious base-10 numeric string",
         "$.properties.context.anyOf[1]": "Non-negative int or obvious base-10 numeric string",
@@ -95,7 +95,7 @@ export const EXPECTED_PARAMETER_DESCRIPTIONS: Record<string, Record<string, stri
       },
       find: {
         "$.properties.errorMode": "throw default; value returns coded tool failures only",
-        "$.properties.pattern": "Glob/basename; JavaScript regex when regex is true", "$.properties.path": "Search root; relative to cwd; default cwd",
+        "$.properties.pattern": "Glob relative to path; JS regex when regex", "$.properties.path": "Search root; relative to cwd; default cwd",
         "$.properties.limit": "Positive int or obvious base-10 numeric string", "$.properties.type": "Entry type filter",
         "$.properties.maxDepth": "Non-negative int; runtime also accepts base-10 strings", "$.properties.regex": "If true, pattern must be a valid JavaScript regex",
         "$.properties.sortBy": "Sort key", "$.properties.reverse": "Reverse sort order", "$.properties.modifiedSince": "ISO date/time or Nm, Nh, Nd relative age",
@@ -114,9 +114,9 @@ export const EXPECTED_PARAMETER_DESCRIPTIONS: Record<string, Record<string, stri
 
 export const EXPECTED_SERIALIZATION_HASHES: Record<string, string> = {
     read: "0e34978faafb6c720d3894eb54eeeb60af2050aa5df2c351ddc1ed4a54e52784",
-    grep: "f7b1d765f7ae24b0eab525f7a86e346e9edb4fbdd8d21366d1a6b70f04cd9ca4",
+    grep: "2e8f9d3c293102024bc8ccb5b878d72bd69cbb58caf8fc383102f5b3b1b74fa4",
     edit: "f05fab9a4c06efd5e1d6a55b4c062b35e201e8962c3f58d3cb3958b3ba63fd51",
-    find: "69dd247dd4d30741f11ca665dea16858afda370a72a7684f534a85ed9321b086",
+    find: "aa2113affdff2dc99406d53788fb18bbed4f9aaef6fb878cd09847c0d0603dbb",
     ls: "9ecf497c631527ff13de80c6eae5983d8de868ceed01ea750c406dcf057be77e",
     ast_search: "e398e49af39fcbdf67a4706ff5b5873b29d4444980d129d59fd1aade1116d5f6",
 };

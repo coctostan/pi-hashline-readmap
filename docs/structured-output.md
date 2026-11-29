@@ -159,7 +159,7 @@ On supported files, direct symbol reads can target functions, classes, methods, 
 
 ## File exploration output
 
-`ls` lists one directory, directories first, including dotfiles, with optional balanced glob filtering. `find` recurses, respects nested `.gitignore`, includes hidden files, and supports depth, regex, sort, mtime, and size filters. `find` matches basenames rather than paths; put the directory in `path`. A glob pattern containing `/` cannot match a basename, and an empty result includes guidance to move the directory portion into `path`. `nu` registers only when Nushell is available and is intended for structured inspection rather than project command execution.
+`ls` lists one directory, directories first, including dotfiles, with optional balanced glob filtering. `find` recurses, respects nested `.gitignore`, includes hidden files, and supports depth, regex, sort, mtime, and size filters. `find` matches a glob without `/` against basenames at any depth; a glob pattern containing `/` matches the path from `path`, as Pi's find does, so `src/*.ts` finds `src/a.ts` but not `pkg/src/b.ts`. An all-lowercase glob ignores case. `nu` registers only when Nushell is available and is intended for structured inspection rather than project command execution.
 
 `grep` supports literal and regex search, per-file counts with `summary: true`, and enclosing-symbol scope. Use `scopeContext: 0` to return only matching lines inside the resolved symbol block.
 

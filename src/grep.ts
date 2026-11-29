@@ -40,7 +40,7 @@ const GREP_PROMPT_METADATA = defineToolPromptMetadata({
 const grepSchema = Type.Object({
 	pattern: Type.String({ description: "Pattern to search" }),
 	path: Type.Optional(Type.String({ description: "Search path" })),
-	glob: Type.Optional(Type.String({ description: "Glob filter" })),
+	glob: Type.Optional(Type.String({ description: "Glob relative to path" })),
 	ignoreCase: Type.Optional(Type.Boolean({ description: "Ignore case" })),
 	literal: Type.Optional(Type.Boolean({ description: "Treat pattern literally" })),
 	context: Type.Optional(
