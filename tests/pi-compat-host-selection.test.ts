@@ -40,3 +40,27 @@ it("selects the locked host unless PI_COMPAT_HOST overrides it, expecting the se
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it("aliases pi-ai to the selected host's extension view", () => {
+  const config = pathToFileURL(resolve("vitest.config.ts")).href;
+  const probe = `const { default: c } = await import(${JSON.stringify(config)});
+    console.log(c.resolve.alias[0].replacement);`;
+  const alias = (override?: string) => {
+    const env = { ...process.env };
+    delete env.PI_COMPAT_HOST;
+    if (override !== undefined) env.PI_COMPAT_HOST = override;
+    const run = spawnSync(process.execPath, ["--input-type=module", "-e", probe], { encoding: "utf8", env });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout.trim();
+  };
+  const view = (host: string) => join(host, "dist/core/extensions/pi-ai-extension-view.js");
+  const root = mkdtempSync(join(tmpdir(), "pi-compat-alias-"));
+  try {
+    writeFileSync(join(root, "package.json"), JSON.stringify({ version: "9.9.9" }));
+    assert.equal(alias(root), view(root));
+    assert.equal(alias(), view(resolve("node_modules/@earendil-works/pi-coding-agent")));
+    assert.equal(alias(""), alias(), "an empty override aliases the locked host");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

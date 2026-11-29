@@ -1,12 +1,13 @@
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { defineConfig } from "vitest/config";
+import { selectCompatHost } from "./scripts/pi-compat-host.mjs";
 
 export default defineConfig({
   resolve: {
     // Pi's extension loader maps the pi-ai root to this view (TypeBox `Type`, a `TUnsafe` `StringEnum`); tests see what loaded extensions see.
     alias: [{
       find: /^@earendil-works\/pi-ai$/,
-      replacement: fileURLToPath(new URL("node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/pi-ai-extension-view.js", import.meta.url)),
+      replacement: join(selectCompatHost().host, "dist/core/extensions/pi-ai-extension-view.js"),
     }],
   },
   test: {
