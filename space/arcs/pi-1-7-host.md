@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 # Pi 1.7.0 is the one tested host
 
@@ -9,15 +9,14 @@ Pi, the coding agent this extension plugs into, is at version 1.7.0, but the ext
 The extension is developed and tested against Pi 1.7.0 as its one host (ruling 0005); `find` reads a pattern containing `/` from `path`, as Pi's find and our grep's `glob` do, and the tools' descriptions say what Pi 1.7.0 returns. Ships as 0.29.0.
 
 ## Done when
-- [ ] The locked host is Pi 1.7.0, with the whole Pi graph, `pi-schema` and `pi-telemetry` included, at one version — verified by `npm ls @earendil-works/pi-coding-agent @earendil-works/pi-schema @earendil-works/pi-telemetry` and `npm run typecheck:pi-host`'s one-version audit (ran at shape: main `809acc0f`, pi-coding-agent and pi-schema at 1.5.2)
-- [ ] `npm test && npm run typecheck` pass on that lock, `tests/doc-host-version.test.ts` among them, and bash's description names `full_output_error` as `tests/pi-host-codemode-descriptions.test.ts` asks — verified by the suite run (ran at shape: a scratch worktree of `809acc0f` with the lock at 1.7.0, 2 of 644 files failed: `doc-host-version` on README.md:23, 33 and AGENTS.md:93, 125 naming Pi 1.5.2, and `pi-host-codemode-descriptions` on bash's description lacking `full_output_error`; 2602 tests passed; typecheck clean)
-- [ ] `find` reads a pattern containing `/` from `path`, as Pi 1.6.0's find does: `src/*.ts` finds `src/a.ts` but not `pkg/src/b.ts`, `**/src/*.ts` finds both, `./src/*.ts` acts as `src/*.ts`, `src/**` finds what is under `src` but not `src`; an all-lowercase pattern ignores case; each with fd and without; the slash-pattern hint is gone and `prompts/find.md` says so — verified by a new `tests/find-path-pattern.test.ts` (ran at shape: main `809acc0f`, the test absent; `src/*.ts` returned `No files found matching pattern: src/*.ts` and the basename hint, with fd and without; `readme.md` found `README.md` with fd, nothing without)
-- [ ] grep's provider-visible `glob` description names `path` as its base — verified by the `glob` pin in `tests/helpers/tool-contract-pins.ts`, run by `tests/tool-prompt-metadata.test.ts` (ran at shape: `src/grep.ts:43` reads `"Glob filter"`)
-- [ ] With `PI_COMPAT_HOST` set, the tests' pi-ai alias resolves into the selected host's `pi-coding-agent`, and unset into the lock's — verified by a new case in `tests/pi-compat-host-selection.test.ts` (ran at shape: `vitest.config.ts` loaded under `PI_COMPAT_HOST` set to the installed Pi 1.7.0 aliased `<repo>/node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/pi-ai-extension-view.js`)
-- [ ] 0.29.0 is released: the version is 0.29.0, and its `[0.29.0]` CHANGELOG entry names Pi 1.7.0 as the tested host, find's path patterns and bash's `full_output_error` — verified by `tests/package-version.test.ts`, `tests/package-changelog.test.ts` and the `pi-compatibility` workflow on the release commit (ran at shape: version 0.28.2)
+- [x] The locked host is Pi 1.7.0, with the whole Pi graph, `pi-schema` and `pi-telemetry` included, at one version — verified by `npm ls @earendil-works/pi-coding-agent @earendil-works/pi-schema @earendil-works/pi-telemetry` and `npm run typecheck:pi-host`'s one-version audit (ran at shape: main `809acc0f`, pi-coding-agent and pi-schema at 1.5.2) · close 2026-11-29 on `18127c13`: all three 1.7.0, `"version":"1.7.0"`, 0 diagnostics
+- [x] `npm test && npm run typecheck` pass on that lock, `tests/doc-host-version.test.ts` among them, and bash's description names `full_output_error` as `tests/pi-host-codemode-descriptions.test.ts` asks — verified by the suite run (ran at shape: a scratch worktree of `809acc0f` with the lock at 1.7.0, 2 of 644 files failed: `doc-host-version` on README.md:23, 33 and AGENTS.md:93, 125 naming Pi 1.5.2, and `pi-host-codemode-descriptions` on bash's description lacking `full_output_error`; 2602 tests passed; typecheck clean) · close 2026-11-29: 645 files, 2621 passed, 1 skipped; typecheck exit 0
+- [x] `find` reads a pattern containing `/` from `path`, as Pi 1.6.0's find does: `src/*.ts` finds `src/a.ts` but not `pkg/src/b.ts`, `**/src/*.ts` finds both, `./src/*.ts` acts as `src/*.ts`, `src/**` finds what is under `src` but not `src`; an all-lowercase pattern ignores case; each with fd and without; the slash-pattern hint is gone and `prompts/find.md` says so — verified by a new `tests/find-path-pattern.test.ts` (ran at shape: main `809acc0f`, the test absent; `src/*.ts` returned `No files found matching pattern: src/*.ts` and the basename hint, with fd and without; `readme.md` found `README.md` with fd, nothing without) · close 2026-11-29: green, fd 10.5.0 and fallback
+- [x] grep's provider-visible `glob` description names `path` as its base — verified by the `glob` pin in `tests/helpers/tool-contract-pins.ts`, run by `tests/pi-prompt-metadata-integration.test.ts` (reworded at close, owner 2026-11-29: shape named `tests/tool-prompt-metadata.test.ts`, which never runs the pin) (ran at shape: `src/grep.ts:43` reads `"Glob filter"`) · close 2026-11-29: green
+- [x] With `PI_COMPAT_HOST` set, the tests' pi-ai alias resolves into the selected host's `pi-coding-agent`, and unset into the lock's — verified by a new case in `tests/pi-compat-host-selection.test.ts` (ran at shape: `vitest.config.ts` loaded under `PI_COMPAT_HOST` set to the installed Pi 1.7.0 aliased `<repo>/node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/pi-ai-extension-view.js`) · close 2026-11-29: green
+- [x] 0.29.0 is released: the version is 0.29.0, and its `[0.29.0]` CHANGELOG entry names Pi 1.7.0 as the tested host, find's path patterns and bash's `full_output_error` — verified by `tests/package-version.test.ts`, `tests/package-changelog.test.ts` and the `pi-compatibility` workflow on the release commit (ran at shape: version 0.28.2) · close 2026-11-29: both green; `pi-compatibility` run 46290842003 on `18127c13` success
 
 ## Now
-All four slices are done; slice 4 (Release 0.29.0)'s `pi-compatibility` run on its merge commit is the last evidence for done-when check 6. Next action: `close` in a fresh session; `npm publish` of 0.29.0 is the owner's.
 
 ## Design
 - **Chosen:** `find` keeps its own fd search and takes Pi 1.7.0's rule into it: a pattern containing `/` goes to fd with `--full-path`, prefixed by the glob-escaped search path, and `--ignore-case` when it is all-lowercase; the fallback walker matches the same pattern with picomatch against the path from the search root, `nocase` when all-lowercase.
@@ -47,7 +46,6 @@ All four slices are done; slice 4 (Release 0.29.0)'s `pi-compatibility` run on i
 
 ## Not yet specified
 - Whether our fd `--full-path` search matches on Windows: Pi 1.7.0 matches path patterns with minimatch there, since fd before 10.5.1 never matches `--full-path` globs on Windows; act if a Windows miss turns up.
-- From slice 3: done-when check 4's `verified by` names `tests/tool-prompt-metadata.test.ts`, but the `glob` pin in `tests/helpers/tool-contract-pins.ts` runs in `tests/pi-prompt-metadata-integration.test.ts` (red there with main's `src/grep.ts`, measured); reword the check at close, the owner's yes.
 
 ## Out of scope
 - Pi older than 1.7.0 (ruling 0005).
@@ -60,3 +58,10 @@ All four slices are done; slice 4 (Release 0.29.0)'s `pi-compatibility` run on i
 - [0003 Host-provided peers keep "*" ranges](../decisions/0003-host-peers-stay-wildcard.md)
 - [0005 One tested host](../decisions/0005-one-tested-host.md)
 - Owner, 2026-11-29 (chat): move to Pi 1.7.0; bash's description names `full_output_error`; `find` takes Pi 1.6.0's path patterns and its all-lowercase case rule, with fd and without, a leading `./` dropped, absolute patterns as given, `src/**` excluding `src`, output still from the cwd, the slash hint cut and no new hint; the `vitest.config.ts` alias and grep's `glob` description in, the other Pi 1.5 follow-ups out; 0.29.0, merged by the agent, published by the owner.
+
+## Follow-ups
+- route: jidoka's `scripts/sessions.ts` judge should take the owner's standing rulings, since it re-flags the `(<arc>)` commit scope and `Arc:` trailer (ruled no mention) and narration between tool calls (ruled outside line 9) at each close · run `~/.jidoka/sessions/2026-11-29T18-49-31Z-pi-1-7-host/classes.json` classes 2 and 3; NOW.md's line on unused-code (Code nothing uses is gone)'s close
+- route: jidoka's `shape` should take a check's `(ran at shape: …)` from the command its `verified by` names, not a read of the source, so a wrong test name shows at shape · check 4 recorded `src/grep.ts:43`, its named `tests/tool-prompt-metadata.test.ts` never ran the pin (#353 Scope)
+- route: `tests/pi-host-recipe-discovery.test.ts` should print the codemode-only catalog's estimated total and remaining tokens when it fails on `edit omitted from default budget`; main sits at 2998 of 3000 · session `2026-11-29T17-05-25-873Z` 17:10–17:11, three cuts before measuring
+- leftover: `tests/bench-tool-ab.test.ts` fails under the full suite (`spawnSync tar EPIPE`, stub-host cases), green alone and on rerun · #351 Scope; seen once at read-edit-ab (Read and edit are measured against the alternatives)'s close `809acc0f`
+- cut: name the Pi version once, at `README.md:23` ("currently <locked>"), dropping it from `AGENTS.md:93`, `AGENTS.md:125` and `README.md:33`, since each host move rewrote all four (#256, #310, #352); `tests/doc-host-version.test.ts` still guards the one left
