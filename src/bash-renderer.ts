@@ -11,7 +11,7 @@ import {
 type BuiltInFactory = (cwd: string, options?: { shellPath?: string }) => any;
 
 // `ls` and `find` are deferred (ruling 0008), so bash lists files and its text names neither tool.
-const BASH_DESCRIPTION = "Run tests, builds, git, package managers, external CLIs, and file listings; do not use for repo file reading/searching/editing (use read, grep, edit, or write). Scripts receive native raw output, exit_code, and native truncation/full_output_path; the model reads Pi's output with ANSI codes stripped plus any hint. Nonzero exits remain native values on structured-output hosts.";
+const BASH_DESCRIPTION = "Run tests, builds, git, package managers, external CLIs, and file listings; do not use for repo file reading/searching/editing (use read, grep, edit, or write). Scripts receive native raw output, exit_code, and native truncation/full_output_path/full_output_error; the model reads Pi's output with ANSI codes stripped plus any hint. Nonzero exits remain native values on structured-output hosts.";
 const BASH_PROMPT_SNIPPET = "Bash for tests/builds/git/pkg/external CLIs and listing files. Don't use cat/head/tail, grep/rg, sed/awk/perl/python rewrites, or > heredocs/tee for repo files; use read/grep/edit/write.";
 const BASH_PROMPT_GUIDELINES = [
   "Use bash for tests, builds, git, package managers, external CLIs, and listing files.",
@@ -93,7 +93,7 @@ export function registerBashRendererTool(pi: Pick<ExtensionAPI, "registerTool">,
   return tool;
 }
 
-/** Copy of Pi 1.5.2's `formatToolDuration` (core/tools/render-utils.js), which its package root does not export. */
+/** Copy of Pi 1.7.0's `formatToolDuration` (core/tools/render-utils.js), which its package root does not export. */
 function formatToolDuration(ms: number): string {
   const seconds = ms / 1000;
   if (seconds < 60) return `${seconds.toFixed(1)}s`;

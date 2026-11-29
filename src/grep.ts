@@ -254,7 +254,7 @@ export function truncateGrepIR(ir: GrepIR): GrepIR {
 
 const LINE_NUM_RE = /(?:>>|  )(\d+):/;
 
-// Pi 1.5.2's grep prints no `--` between context groups; insert one wherever a file's line numbers skip.
+// Pi 1.7.0's grep prints no `--` between context groups; insert one wherever a file's line numbers skip.
 export function separateContextGroups(lines: GrepIRLine[]): GrepIRLine[] {
 	const result: GrepIRLine[] = [];
 	let previous = Number.POSITIVE_INFINITY;
