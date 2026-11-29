@@ -4,11 +4,18 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased]
+## [0.29.0] - 2026-11-29
+
+Pi 1.7.0 is now the one tested host. `find` reads a pattern containing `/` from `path`, as Pi's own find does since 1.6.0, where it found nothing.
 
 ### Changed
 
-- The npm package no longer ships the benchmark run records under `docs/tool-ab-*/` (284 KB on disk); `docs/tool-cost.md` links them on GitHub instead.
+- The extension is developed and tested against exactly one Pi host, Pi 1.7.0, which `package-lock.json` locks; Pi 1.5.2 is no longer tested. Peer ranges stay `"*"` (#352).
+- `bash`'s description names `full_output_error` beside `full_output_path`, the field Pi 1.7.0's bash result carries when saving the full output failed; a script's values are unchanged (#352).
+- A `find` glob containing `/` matches the path from `path`, as Pi 1.6.0's find matches it: `src/*.ts` finds `src/a.ts` but not `pkg/src/b.ts`, `**/src/*.ts` finds both, `src/**` finds what is under `src` but not `src` itself, a leading `./` is dropped and an absolute pattern matches as given; entries still print from the cwd. Such a pattern answered `No files found` with a hint to scope `path` instead; the hint is gone. A glob without `/` still matches basenames at any depth, and `regex: true` still matches basenames (#353).
+- An all-lowercase `find` glob ignores case without fd too, as it did with fd and as Pi's find does, where the fallback walker matched case; a glob with an uppercase letter still matches case (#353).
+- `find`'s `pattern` description reads `Glob relative to path; JS regex when regex`, and `grep`'s `glob` description `Glob relative to path`, where it read `Glob filter` (#353).
+- The npm package no longer ships the benchmark run records under `docs/tool-ab-*/` (284 KB on disk); `docs/tool-cost.md` links them on GitHub instead (#344).
 
 ## [0.28.2] - 2026-11-15
 
