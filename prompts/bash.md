@@ -22,4 +22,5 @@ may join it:
   line.
 
 `structuredContent` stays Pi's native value: scripts receive the raw output,
-`exit_code` and Pi's own truncation and `full_output_path`.
+`exit_code` and Pi's own truncation, `full_output_path` and, when saving the full
+output failed, `full_output_error`.

@@ -12,7 +12,7 @@ const RESOLVES_TO: Record<string, string> = {
   write: `{ text, path, lines, warnings } | ${FAILURE}`,
   ls: `{ text, path, entries, truncated } | ${FAILURE}`,
   find: `{ text, entries, truncated } | ${FAILURE}`,
-  bash: "{ output, truncated, full_output_path?, exit_code, wall_time_seconds }",
+  bash: "{ output, truncated, full_output_path?, full_output_error?, exit_code, wall_time_seconds }",
 };
 
 it("lists every Hashline output schema's fields in its Codemode line on the selected host", () => {
