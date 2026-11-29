@@ -509,7 +509,7 @@ export function registerFindTool(pi: ExtensionAPI) {
 
       // Pi 1.7.0's glob rules: a leading ./ is dropped, a pattern with / matches the path from the
       // search root (an absolute one as given), and an all-lowercase pattern ignores case.
-      const globPattern = pattern.replace(/^(?:\.\/)+/, "");
+      const globPattern = pattern.replace(/^(?:\.\/)+(?=.)/, "");
       const ignoreCase = globPattern === globPattern.toLowerCase();
       const nameOf = (relPath: string) => relPath.slice(relPath.lastIndexOf("/") + 1);
       let matcher: (relPath: string) => boolean;

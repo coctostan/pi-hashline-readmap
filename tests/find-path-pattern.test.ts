@@ -23,7 +23,7 @@ async function run(params: Record<string, unknown>) {
 
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), "find-path-pattern-"));
-  for (const file of ["src/a.ts", "src/deep/c.ts", "pkg/src/b.ts", "Lib/x.ts", "README.md"]) {
+  for (const file of ["src/a.ts", "src/deep/c.ts", "pkg/src/b.ts", "Lib/x.ts", "README.md", "work[1]/src/w.ts"]) {
     mkdirSync(join(root, file, ".."), { recursive: true });
     writeFileSync(join(root, file), "");
   }
@@ -45,11 +45,15 @@ for (const variant of ["fd", "fallback"] as const) {
     });
 
     it("finds nested matches through a leading **", async () => {
-      expect((await find({ pattern: "**/src/*.ts" })).paths).toEqual(["pkg/src/b.ts", "src/a.ts"]);
+      expect((await find({ pattern: "**/src/*.ts" })).paths).toEqual(["pkg/src/b.ts", "src/a.ts", "work[1]/src/w.ts"]);
     });
 
     it("drops a leading ./", async () => {
       expect((await find({ pattern: "./src/*.ts" })).paths).toEqual(["src/a.ts"]);
+    });
+
+    it("answers a bare ./ with no files rather than an error", async () => {
+      expect((await find({ pattern: "./" })).text).toBe("No files found matching pattern: ./");
     });
 
     it("finds what is under src with src/**, but not src itself", async () => {
@@ -62,6 +66,10 @@ for (const variant of ["fd", "fallback"] as const) {
 
     it("reads the pattern from path, printing results from the cwd", async () => {
       expect((await find({ pattern: "src/*.ts", path: "pkg" })).paths).toEqual(["pkg/src/b.ts"]);
+    });
+
+    it("takes glob characters in path literally", async () => {
+      expect((await find({ pattern: "src/*.ts", path: "work[1]" })).paths).toEqual(["work[1]/src/w.ts"]);
     });
 
     it("ignores case for an all-lowercase pattern", async () => {
