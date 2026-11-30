@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { computeLineHash, ensureHashInit, escapeControlCharsForDisplay } from "../src/hashline.js";
 import { clearMapCache } from "../src/map-cache.js";
-import * as bundleModule from "../src/read-local-bundle.js";
 import { registerReadTool } from "../src/read.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -85,22 +84,55 @@ describe("read bundle=local integration", () => {
     });
   });
 
-  it("falls back to plain symbol read when local bundle context cannot be determined", async () => {
-    const filePath = resolve(fixturesDir, "small.ts");
-    vi.spyOn(bundleModule, "buildLocalBundle").mockReturnValue(null);
-    const result = await callReadTool({ path: filePath, symbol: "createDemoDirectory", bundle: "local" });
+  it("bundles unique support and names an ambiguous method name it skipped", async () => {
+    const sourceLines = [
+      "interface Shape {", "  area(): number;", "}", "",
+      "class Circle implements Shape {", "  constructor(private r: number) {}",
+      "  area(): number {", "    return Math.PI * this.r * this.r;", "  }",
+      "  scale(k: number): Circle {", "    return new Circle(this.r * k);", "  }", "}", "",
+      "class Square implements Shape {", "  constructor(private side: number) {}",
+      "  area(): number {", "    return this.side * this.side;", "  }", "}", "",
+      "export function describe(s: Shape): string {", "  return `area ${s.area()}`;", "}",
+    ];
+    const filePath = writeFixture("shapes.ts", sourceLines.join("\n"));
+    const result = await callReadTool({ path: filePath, symbol: "describe", bundle: "local" });
+    const text = getTextContent(result);
+    const ptc = result.details?.ptcValue;
+    const anchored = (from: number, to: number) => sourceLines.slice(from - 1, to).map((raw, index) => {
+      const lineNumber = from + index;
+      return `${lineNumber}:${computeLineHash(lineNumber, raw)}|${escapeControlCharsForDisplay(raw)}`;
+    });
+
+    expect(ptc.bundle.applied).toBe(true);
+    expect(ptc.bundle.localSupport.map((item: any) => [item.name, item.startLine, item.endLine])).toEqual([["Shape", 1, 3]]);
+    expect(ptc.bundle.warnings).toHaveLength(1);
+    expect(ptc.bundle.warnings[0].code).toBe("bundle-ambiguous-names");
+    expect(ptc.bundle.warnings[0].message).toContain("area");
+    expect(ptc.warnings).toContainEqual(ptc.bundle.warnings[0]);
+    expect(text).toBe([
+      ptc.bundle.warnings[0].message, "",
+      "[Symbol: describe (function), lines 22-24 of 24]", "", "## Requested symbol",
+      ...anchored(22, 24),
+      "", "## Local support",
+      ...anchored(1, 3),
+    ].join("\n"));
+  });
+
+  it("says so when a bundle finds no local support", async () => {
+    const sourceLines = [
+      "export function lonely(n: number) {", "  return n + 1;", "}",
+    ];
+    const filePath = writeFixture("lonely.ts", sourceLines.join("\n"));
+    const result = await callReadTool({ path: filePath, symbol: "lonely", bundle: "local" });
     const text = getTextContent(result);
     const ptc = result.details?.ptcValue;
 
-    expect(text).toContain("[Warning: local bundle context could not be determined for symbol 'createDemoDirectory' — showing plain symbol read]");
-    expect(text).toMatch(/^\[Warning: local bundle context could not be determined for symbol 'createDemoDirectory' — showing plain symbol read\]\n\n\[Symbol: createDemoDirectory \(function\), lines 45-49 of 49\]/);
-    expect(text).not.toContain("## Requested symbol");
-    expect(ptc.bundle).toEqual({
-      mode: "local",
-      applied: false,
-      localSupport: [],
-      warnings: [{ code: "bundle-context-unavailable", message: "[Warning: local bundle context could not be determined for symbol 'createDemoDirectory' — showing plain symbol read]" }],
-    });
+    expect(ptc.bundle).toEqual({ mode: "local", applied: true, localSupport: [], warnings: [] });
+    expect(text).toBe([
+      "[Symbol: lonely (function), lines 1-3 of 3]", "", "## Requested symbol",
+      ...sourceLines.map((raw, index) => `${index + 1}:${computeLineHash(index + 1, raw)}|${escapeControlCharsForDisplay(raw)}`),
+      "", "## Local support", "[No local support found]",
+    ].join("\n"));
   });
 
   it("falls back with warnings when symbol mapping is unavailable", async () => {

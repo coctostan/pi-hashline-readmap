@@ -10,6 +10,8 @@ export interface LocalBundleSupport {
 export interface LocalBundlePlan {
   requested: SymbolMatch;
   support: LocalBundleSupport[];
+  /** Referenced names left out because each matches more than one symbol. */
+  ambiguous: string[];
 }
 
 interface FlatSymbol {
@@ -40,7 +42,7 @@ export function buildLocalBundle(
   fileMap: FileMap,
   requested: SymbolMatch,
   allLines: string[],
-): LocalBundlePlan | null {
+): LocalBundlePlan {
   const requestedText = allLines.slice(requested.startLine - 1, requested.endLine).join("\n");
   const identifiers = new Set(requestedText.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) ?? []);
 
@@ -57,10 +59,14 @@ export function buildLocalBundle(
   }
 
   const support: LocalBundleSupport[] = [];
+  const ambiguous: string[] = [];
   for (const identifier of identifiers) {
     const matches = symbolsByName.get(identifier) ?? [];
     if (matches.length === 0) continue;
-    if (matches.length > 1) return null;
+    if (matches.length > 1) {
+      ambiguous.push(identifier);
+      continue;
+    }
 
     const match = matches[0];
     support.push({
@@ -83,5 +89,6 @@ export function buildLocalBundle(
   return {
     requested,
     support,
+    ambiguous,
   };
 }

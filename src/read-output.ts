@@ -184,7 +184,8 @@ export function buildReadOutput(
       // Support sits outside the source budget, so it keeps the default cap rather than `lineCap`.
       return renderPtcLines(supportLines);
     });
-    text = ["## Requested symbol", text, "", "## Local support", ...supportBlocks].join("\n");
+    const support = supportBlocks.length ? supportBlocks : ["[No local support found]"];
+    text = ["## Requested symbol", text, "", "## Local support", ...support].join("\n");
   }
 
   if (input.map?.appended && input.map.text) {
