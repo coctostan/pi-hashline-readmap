@@ -139,6 +139,12 @@ it("returns invalid-params-combo for a glob ripgrep can't parse", async () => {
   expect(result.structuredContent.error.message).toMatch(/^rg: error parsing glob '\{\['/);
 });
 
+it("still rejects a grep failure it has no code for, such as an abort", async () => {
+  const { tools, cwd } = harness();
+  await expect(tools.get("grep").execute("g", { pattern: "x", errorMode: "value" }, AbortSignal.abort(), undefined, { cwd }))
+    .rejects.toThrow("Operation aborted");
+});
+
 it("fails a grep on a missing path with today's message outside value mode", async () => {
   const { call, cwd } = harness();
   const result = await call("grep", { pattern: "x", path: "nope" });
