@@ -134,10 +134,12 @@ describe("scoreSession", () => {
 			edit("e4"), refused("e4", "Permission denied: a.ts"),
 			// a code the classes leave out is other, whatever its text
 			edit("e5"), { type: "message", message: { role: "toolResult", toolCallId: "e5", content: [{ type: "text", text: "Found 2 occurrences of x overlapping" }], details: { ptcValue: { error: { code: "overlapping-edit" } } }, isError: true } },
+			// a coded malformed anchor is an anchor refusal, whatever its text
+			edit("e6"), { type: "message", message: { role: "toolResult", toolCallId: "e6", content: [{ type: "text", text: "Permission denied" }], details: { ptcValue: { error: { code: "invalid-anchor" } } }, isError: true } },
 			{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "w1", name: "write", arguments: { path: "a.ts" } }] } },
 			refused("w1", "Could not find the exact text in a.ts."),
 		]);
-		expect(scoreSession(session).calls.map((call) => call.editFailure)).toEqual(["arguments", "anchor", "arguments", "other", "other", null]);
+		expect(scoreSession(session).calls.map((call) => call.editFailure)).toEqual(["arguments", "anchor", "arguments", "other", "other", "anchor", null]);
 	});
 
 	it("counts, per edited file, the reads of that file before its first edit", () => {

@@ -51,6 +51,14 @@ export class HashlineOverlapError extends Error {
 	}
 }
 
+/** An anchor that is not `LINE:HASH` at all, or names line 0. */
+export class InvalidAnchorError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "InvalidAnchorError";
+	}
+}
+
 type ParsedRef = { line: number; hash: string; content?: string };
 
 type ParsedSpec =
@@ -186,9 +194,9 @@ export function parseLineRef(ref: string): { line: number; hash: string; content
 	const head = (pipe >= 0 ? row.slice(0, pipe) : row).replace(/ {2}.*$/, "").trim().replace(/\s*:\s*/, ":");
 	// Digits alone are a line number missing its hash: about a quarter of hashes are all digits.
 	const match = (content === undefined && head.match(/^(\d+):?$/)) || head.match(LINE_REF_RE);
-	if (!match) throw new Error(`Invalid line reference "${ref}". Expected "LINE:HASH" (e.g. "5:abc").`);
+	if (!match) throw new InvalidAnchorError(`Invalid line reference "${ref}". Expected "LINE:HASH" (e.g. "5:abc").`);
 	const line = Number.parseInt(match[1], 10);
-	if (line < 1) throw new Error(`Line ${line} does not exist: line numbers start at 1 (anchor "${ref}").`);
+	if (line < 1) throw new InvalidAnchorError(`Line ${line} does not exist: line numbers start at 1 (anchor "${ref}").`);
 	return { line, hash: match[2]?.toLowerCase() ?? "", content };
 }
 

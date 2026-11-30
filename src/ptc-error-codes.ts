@@ -37,6 +37,7 @@ export const PTC_ERROR_CODES = {
   // edit
   "file-not-read": { description: "edit called on a path that was not read in this session", trigger: "wasReadInSession returned false" },
   "hash-mismatch": { description: "edit anchors do not verify against current file contents", trigger: "applyHashlineEdits detected stale anchors" },
+  "invalid-anchor": { description: "an edit anchor is not LINE:HASH, or names line 0", trigger: "parseLineRef threw InvalidAnchorError" },
   "overlapping-edit": {
     description: "Anchored edit targets overlap in one batch",
     trigger: "applyHashlineEdits detected intersecting destructive targets or an insertion boundary consumed by another edit",

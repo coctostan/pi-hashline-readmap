@@ -18,6 +18,7 @@ const MUTATING_TOOLS = new Set(["edit", "write"]);
 /** Why an `edit` was refused: Hashline's by its error code (src/ptc-error-codes.ts), the rest by their text. */
 const EDIT_FAILURE_CODES = {
 	"hash-mismatch": "anchor",
+	"invalid-anchor": "anchor",
 	"text-not-found": "text",
 	"ambiguous-match": "text",
 	"invalid-edit-variant": "arguments",
