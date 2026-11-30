@@ -57,16 +57,18 @@ describe("buildLocalBundle", () => {
           lines: sourceLines.slice(4, 7),
         },
       ],
+      ambiguous: [],
     });
   });
 
-  it("returns null when a directly referenced local symbol name is ambiguous", () => {
+  it("skips a referenced name that matches several symbols and names it, keeping a unique one", () => {
     const ambiguousMap: FileMap = {
       ...fileMap,
       symbols: [
         { name: "helper", kind: SymbolKind.Function, startLine: 1, endLine: 3 },
         { name: "helper", kind: SymbolKind.Function, startLine: 5, endLine: 7 },
-        { name: "target", kind: SymbolKind.Function, startLine: 9, endLine: 12 },
+        { name: "other", kind: SymbolKind.Function, startLine: 9, endLine: 11 },
+        { name: "target", kind: SymbolKind.Function, startLine: 13, endLine: 15 },
       ],
     };
 
@@ -79,17 +81,30 @@ describe("buildLocalBundle", () => {
       "  return 2;",
       "}",
       "",
+      "function other() {",
+      "  return 3;",
+      "}",
+      "",
       "export function target() {",
-      "  return helper();",
+      "  return helper() + other();",
       "}",
     ];
 
     expect(
       buildLocalBundle(
         ambiguousMap,
-        { name: "target", kind: SymbolKind.Function, startLine: 9, endLine: 11 },
+        { name: "target", kind: SymbolKind.Function, startLine: 13, endLine: 15 },
         ambiguousLines,
       ),
-    ).toBeNull();
+    ).toEqual({
+      requested: { name: "target", kind: "function", startLine: 13, endLine: 15 },
+      support: [
+        {
+          symbol: { name: "other", kind: "function", startLine: 9, endLine: 11 },
+          lines: ambiguousLines.slice(8, 11),
+        },
+      ],
+      ambiguous: ["helper"],
+    });
   });
 });

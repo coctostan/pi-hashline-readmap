@@ -711,36 +711,31 @@ export function registerReadTool(pi: ExtensionAPI, options: ReadToolOptions = {}
 					};
 				} else {
 					const bundle = buildLocalBundle(symbolFileMap, symbolMatch, allLines);
-					if (!bundle) {
-						const warning = buildPtcWarning(
-							"bundle-context-unavailable",
-							`[Warning: local bundle context could not be determined for symbol '${symbolMatch.name}' — showing plain symbol read]`,
-						);
-						structuredWarnings.push(warning);
-						bundleMetadata = {
-							mode: "local",
-							applied: false,
-							localSupport: [],
-							warnings: [warning],
-						};
-					} else {
-						bundleMetadata = {
-							mode: "local",
-							applied: true,
-							localSupport: bundle.support.map((item) => ({
-								symbol: {
-									query: item.symbol.name,
-									name: item.symbol.name,
-									kind: item.symbol.kind,
-									parentName: item.symbol.parentName,
-									startLine: item.symbol.startLine,
-									endLine: item.symbol.endLine,
-								},
-								lines: item.lines,
-							})),
-							warnings: [],
-						};
+					const bundleWarnings: PtcWarning[] = [];
+					if (bundle.ambiguous.length) {
+						const names = bundle.ambiguous.map((name) => `'${name}'`).join(", ");
+						bundleWarnings.push(buildPtcWarning(
+							"bundle-ambiguous-names",
+							`[Warning: local bundle skipped ${names}: each name matches more than one symbol in this file]`,
+						));
+						structuredWarnings.push(...bundleWarnings);
 					}
+					bundleMetadata = {
+						mode: "local",
+						applied: true,
+						localSupport: bundle.support.map((item) => ({
+							symbol: {
+								query: item.symbol.name,
+								name: item.symbol.name,
+								kind: item.symbol.kind,
+								parentName: item.symbol.parentName,
+								startLine: item.symbol.startLine,
+								endLine: item.symbol.endLine,
+							},
+							lines: item.lines,
+						})),
+						warnings: bundleWarnings,
+					};
 				}
 			}
 
