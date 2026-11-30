@@ -1,5 +1,5 @@
 # Now
-- [probe-findings](arcs/probe-findings.md) (The tool probe's findings are fixed): `edit` and `grep` failures come back as coded values in scripts, `bundle: "local"` survives ambiguous names, markdown sections and outside paths read right; 0.30.0
+- [probe-findings](arcs/probe-findings.md) (The tool probe's findings are fixed): `edit` and `grep` failures come back as coded values in scripts, `bundle: "local"` survives ambiguous names, markdown sections and outside paths read right; 0.30.0. Active: slice 1 (Malformed anchors resolve as a code) on `probe-findings/01-invalid-anchor`
 
 ## Next
 - Ruled by the owner 2026-11-19 (chat), from read-edit-ab (Read and edit are measured against the alternatives)'s slice 5 (Read and edit run is recorded): Hashline's `read`, `edit` and `write` stay on by default (`space/decisions/0010-read-edit-write-stay-hashline.md`). Open, the owner's call: where Hashline's arm spends its extra input tokens (tool declarations or `read`'s line prefixes, measurable without a model run), and whether a run on Opus 5.5 or with thinking on follows
