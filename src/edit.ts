@@ -10,6 +10,7 @@ import { PhysicalLineBuffer } from "./physical-lines.js";
 import {
 	HashlineMismatchError,
 	HashlineOverlapError,
+	InvalidAnchorError,
 	applyHashlineEdits,
 	computeLineHash,
 	ensureHashInit,
@@ -619,6 +620,9 @@ async function applyAnchorEdits(input: {
 		}
 		if (err instanceof HashlineOverlapError) {
 			return buildEditError(input.absolutePath, "overlapping-edit", err.message);
+		}
+		if (err instanceof InvalidAnchorError) {
+			return buildEditError(input.absolutePath, "invalid-anchor", err.message);
 		}
 		throw err;
 	}

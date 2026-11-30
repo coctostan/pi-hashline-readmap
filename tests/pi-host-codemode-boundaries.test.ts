@@ -149,6 +149,22 @@ const cases: BoundaryCase[] = [
     `,
   },
   {
+    name: "malformed anchors resolve as invalid-anchor or reject with today's message",
+    code: String.raw`
+      await tools.write({path:"malformed.txt",content:"first\nsecond\n"});
+      await tools.read({path:"malformed.txt"});
+      for (const anchor of ["abc","0:abc","after line two"]) {
+        const r = await tools.edit({path:"malformed.txt",errorMode:"value",edits:[{set_line:{anchor,new_text:"bad"}}]});
+        check(r.ok === false && r.error.code === "invalid-anchor", "invalid-anchor for " + anchor);
+      }
+      let message = "";
+      try { await tools.edit({path:"malformed.txt",edits:[{set_line:{anchor:"abc",new_text:"bad"}}]}); }
+      catch (e) { message = e.message; }
+      check(message.includes('Invalid line reference "abc". Expected "LINE:HASH" (e.g. "5:abc").'), "default rejection: " + message);
+      check((await tools.read({path:"malformed.txt"})).lines.map(l=>l.raw).join("\n") === "first\nsecond", "malformed atomicity");
+    `,
+  },
+  {
     name: "long-line pagination retains raw source",
     code: String.raw`
       const long = "needle " + "x".repeat(6000);

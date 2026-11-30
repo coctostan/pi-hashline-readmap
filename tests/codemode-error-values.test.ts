@@ -84,6 +84,36 @@ it("returns an overlap code atomically", async () => {
   expect(readFileSync(join(cwd, "a.ts"), "utf8")).toBe(before);
 });
 
+const MALFORMED = ["abc", "0:abc", "after line two"];
+const ANCHOR_FIELDS: Array<[string, (bad: string, good: string) => unknown]> = [
+  ["set_line", (bad) => ({ set_line: { anchor: bad, new_text: "x" } })],
+  ["insert_after", (bad) => ({ insert_after: { anchor: bad, new_text: "x" } })],
+  ["replace_lines", (bad, good) => ({ replace_lines: { start_anchor: good, end_anchor: bad, new_text: "x" } })],
+  ["copy_lines", (bad, good) => ({ copy_lines: { start_anchor: good, end_anchor: good, after_anchor: bad } })],
+];
+it.each(MALFORMED.flatMap((bad) => ANCHOR_FIELDS.map(([field, build]) => [bad, field, build] as const)))(
+  "returns an invalid-anchor code for %j in %s without writing", async (bad, _field, build) => {
+    const { call, cwd, tools } = harness();
+    const before = "const a = 9;\nconst b = 2;\n";
+    writeFileSync(join(cwd, "a.ts"), before);
+    const fresh = (await call("read", { path: "a.ts" })).structuredContent;
+    const result = await call("edit", { path: "a.ts", errorMode: "value", edits: [build(bad, fresh.lines[0].anchor)] });
+    expect(result.structuredContent).toMatchObject({ tool: "edit", ok: false, error: { code: "invalid-anchor" } });
+    expect(Value.Check(tools.get("edit").outputSchema, result.structuredContent)).toBe(true);
+    expect(readFileSync(join(cwd, "a.ts"), "utf8")).toBe(before);
+  },
+);
+
+it("keeps today's invalid-anchor messages", async () => {
+  const { call, cwd } = harness();
+  writeFileSync(join(cwd, "a.ts"), "const a = 9;\n");
+  await call("read", { path: "a.ts" });
+  const bare = await call("edit", { path: "a.ts", errorMode: "value", edits: [{ set_line: { anchor: "abc", new_text: "x" } }] });
+  expect(bare.structuredContent.error.message).toBe('Invalid line reference "abc". Expected "LINE:HASH" (e.g. "5:abc").');
+  const zero = await call("edit", { path: "a.ts", errorMode: "value", edits: [{ set_line: { anchor: "0:abc", new_text: "x" } }] });
+  expect(zero.structuredContent.error.message).toBe('Line 0 does not exist: line numbers start at 1 (anchor "0:abc").');
+});
+
 it("leaves successful values unchanged in value mode", async () => {
   const { call, cwd } = harness();
   writeFileSync(join(cwd, "a.ts"), "const a = 9;\n");
