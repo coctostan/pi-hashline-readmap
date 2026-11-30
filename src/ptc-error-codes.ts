@@ -60,7 +60,7 @@ export const PTC_ERROR_CODES = {
   "pattern-parse-error": { description: "ast_search pattern does not parse as valid code for the language", trigger: "ast-grep warned the pattern contains an ERROR node and nothing matched" },
 
   // find / ls (shared shape)
-  "path-not-found": { description: "search/target path does not exist", trigger: "stat failed on path" },
+  "path-not-found": { description: "search/target path does not exist", trigger: "stat failed on path, or Pi's grep rejected with `Path not found`" },
   "path-not-directory": { description: "path is a file, not a directory", trigger: "stat returned non-directory" },
 
   // write

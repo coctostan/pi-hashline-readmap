@@ -165,6 +165,24 @@ const cases: BoundaryCase[] = [
     `,
   },
   {
+    name: "grep failures resolve as codes or reject with today's message",
+    code: String.raw`
+      await tools.write({path:"g.txt",content:"foo(\n"});
+      const calls = [
+        [{pattern:"x",path:"nope"}, "path-not-found", "Path not found: "],
+        [{pattern:"foo(",path:"g.txt"}, "invalid-params-combo", "rg: regex parse error"],
+        [{pattern:"foo",glob:"{["}, "invalid-params-combo", "rg: error parsing glob"],
+      ];
+      for (const [args, code, start] of calls) {
+        const r = await tools.grep({...args, errorMode:"value"});
+        check(r.ok === false && r.error.code === code && r.error.message.startsWith(start), "grep value " + JSON.stringify(r));
+        let message = "";
+        try { await tools.grep(args); } catch (e) { message = e.message; }
+        check(message.startsWith(start), "grep default rejection: " + message);
+      }
+    `,
+  },
+  {
     name: "long-line pagination retains raw source",
     code: String.raw`
       const long = "needle " + "x".repeat(6000);

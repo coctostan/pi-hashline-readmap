@@ -30,12 +30,9 @@ async function grep(params: Record<string, unknown>) {
 }
 
 async function rejection(params: Record<string, unknown>): Promise<string> {
-  try {
-    await grep(params);
-  } catch (error) {
-    return (error as Error).message;
-  }
-  throw new Error("grep did not reject");
+  const result = await grep(params);
+  if (result.isError !== true) throw new Error("grep did not fail");
+  return result.content[0].text;
 }
 
 describe("grep regex parse errors point at literal mode", () => {

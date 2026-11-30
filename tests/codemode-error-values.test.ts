@@ -114,6 +114,39 @@ it("keeps today's invalid-anchor messages", async () => {
   expect(zero.structuredContent.error.message).toBe('Line 0 does not exist: line numbers start at 1 (anchor "0:abc").');
 });
 
+it("returns path-not-found for a grep on a missing path", async () => {
+  const { call, cwd, tools } = harness();
+  const result = await call("grep", { pattern: "x", path: "nope", errorMode: "value" });
+  expect(result.structuredContent).toMatchObject({
+    tool: "grep", ok: false, error: { code: "path-not-found", message: `Path not found: ${join(cwd, "nope")}` },
+  });
+  expect(Value.Check(tools.get("grep").outputSchema, result.structuredContent)).toBe(true);
+});
+
+it("returns invalid-params-combo for a regex ripgrep can't parse, the literal hint kept", async () => {
+  const { call, cwd } = harness();
+  writeFileSync(join(cwd, "a.ts"), "foo(\n");
+  const result = await call("grep", { pattern: "foo(", path: "a.ts", errorMode: "value" });
+  expect(result.structuredContent).toMatchObject({ tool: "grep", ok: false, error: { code: "invalid-params-combo" } });
+  expect(result.structuredContent.error.message).toMatch(/^rg: regex parse error[\s\S]*\n\nHint: .*literal: true\.$/);
+});
+
+it("returns invalid-params-combo for a glob ripgrep can't parse", async () => {
+  const { call, cwd } = harness();
+  writeFileSync(join(cwd, "a.ts"), "foo\n");
+  const result = await call("grep", { pattern: "foo", glob: "{[", errorMode: "value" });
+  expect(result.structuredContent).toMatchObject({ tool: "grep", ok: false, error: { code: "invalid-params-combo" } });
+  expect(result.structuredContent.error.message).toMatch(/^rg: error parsing glob '\{\['/);
+});
+
+it("fails a grep on a missing path with today's message outside value mode", async () => {
+  const { call, cwd } = harness();
+  const result = await call("grep", { pattern: "x", path: "nope" });
+  expect(result.isError).toBe(true);
+  expect(result.content).toEqual([{ type: "text", text: `Path not found: ${join(cwd, "nope")}` }]);
+  expect(result.structuredContent).toBeUndefined();
+});
+
 it("leaves successful values unchanged in value mode", async () => {
   const { call, cwd } = harness();
   writeFileSync(join(cwd, "a.ts"), "const a = 9;\n");
