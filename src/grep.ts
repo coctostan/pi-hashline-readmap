@@ -10,6 +10,7 @@ import { normalizeToLF, stripBom, hasBareCarriageReturn } from "./edit-diff.js";
 import { looksLikeBinary } from "./binary-detect.js";
 import { ensureHashInit, formatHashlineDisplay, escapeControlCharsForDisplay } from "./hashline.js";
 import { buildPtcError, buildPtcLine } from "./ptc-value.js";
+import type { PtcErrorCode } from "./ptc-error-codes.js";
 import { buildGrepOutput } from "./grep-output.js";
 import { buildGrepRehydrateDescriptor } from "./context-hygiene.js";
 import { getOrGenerateMap } from "./map-cache.js";
@@ -276,13 +277,23 @@ function escapeForRegex(s: string): string {
 
 const LOOK_AROUND = /\(\?<?[=!]/;
 
-/** Appends a next step to ripgrep's regex parse error, keeping its text whole; any other error passes as is. */
-function withRegexHint(error: unknown, pattern: string): unknown {
-	if (!(error instanceof Error) || !error.message.includes("regex parse error")) return error;
+/** Failures a caller can fix, by the start of the text Pi's grep rejects with (its own or rg's stderr). */
+const CODED_GREP_FAILURES: ReadonlyArray<readonly [start: string, code: PtcErrorCode]> = [
+	["Path not found: ", "path-not-found"],
+	["rg: regex parse error", "invalid-params-combo"],
+	["rg: error parsing glob ", "invalid-params-combo"],
+];
+
+/** Codes a rejection by its text, appending a next step to a regex parse error; any other error is undefined. */
+function codedGrepFailure(error: unknown, pattern: string): { code: PtcErrorCode; message: string } | undefined {
+	if (!(error instanceof Error)) return undefined;
+	const [start, code] = CODED_GREP_FAILURES.find(([start]) => error.message.startsWith(start)) ?? [];
+	if (!code) return undefined;
+	if (start !== "rg: regex parse error") return { code, message: error.message };
 	const hint = LOOK_AROUND.test(pattern)
 		? "Hint: ripgrep has no look-around ((?=, (?!, (?<=, (?<!), and this tool cannot enable --pcre2. Match the surrounding text without it, or pass literal: true to search for these characters as written."
 		: "Hint: to search for these characters as written, pass literal: true.";
-	return new Error(`${error.message}\n\n${hint}`, { cause: error });
+	return { code, message: `${error.message}\n\n${hint}` };
 }
 
 interface GrepToolOptions {
@@ -407,22 +418,31 @@ export function registerGrepTool(pi: ExtensionAPI, options: GrepToolOptions = {}
 				scopeContext: scopeContext.value,
 			};
 			const builtin = createGrepTool(ctx.cwd);
-			// Older host types omit the execution context; keep native parameter/result types.
-			const result = await (builtin.execute as (
-				...args: [...Parameters<typeof builtin.execute>, context?: unknown]
-			) => ReturnType<typeof builtin.execute>)(
-				toolCallId,
-				{
-					...p,
-					context: context.value,
-					limit: limit.value,
-				},
-				signal,
-				onUpdate,
-				ctx,
-			).catch((error: unknown) => {
-				throw withRegexHint(error, p.pattern);
-			});
+			let result: Awaited<ReturnType<typeof builtin.execute>>;
+			try {
+				// Older host types omit the execution context; keep native parameter/result types.
+				result = await (builtin.execute as (
+					...args: [...Parameters<typeof builtin.execute>, context?: unknown]
+				) => ReturnType<typeof builtin.execute>)(
+					toolCallId,
+					{
+						...p,
+						context: context.value,
+						limit: limit.value,
+					},
+					signal,
+					onUpdate,
+					ctx,
+				);
+			} catch (error) {
+				const failure = codedGrepFailure(error, p.pattern);
+				if (!failure) throw error;
+				return {
+					content: [{ type: "text", text: failure.message }],
+					isError: true,
+					details: { ptcValue: { tool: "grep", ok: false, error: buildPtcError(failure.code, failure.message) } },
+				};
+			}
 
 			if ((result as { isError?: boolean }).isError === true) return result;
 			const incomplete = (value: typeof result): typeof result => {
