@@ -118,6 +118,37 @@ describe("read bundle=local integration", () => {
     ].join("\n"));
   });
 
+  it("bundles the type aliases and enums a symbol names and leaves out a class", async () => {
+    const sourceLines = [
+      "type Id = string;", "",
+      "enum Color {", "  Red,", "  Blue,", "}", "",
+      "class Point {", "  constructor(public x: number, public y: number) {}", "}", "",
+      "export function paint(id: Id, c: Color, p: Point): string {", "  return `${id} ${c} ${p.x}`;", "}",
+    ];
+    const filePath = writeFixture("paint.ts", sourceLines.join("\n"));
+    const result = await callReadTool({ path: filePath, symbol: "paint", bundle: "local" });
+    const text = getTextContent(result);
+    const ptc = result.details?.ptcValue;
+    const anchored = (from: number, to: number) => sourceLines.slice(from - 1, to).map((raw, index) => {
+      const lineNumber = from + index;
+      return `${lineNumber}:${computeLineHash(lineNumber, raw)}|${escapeControlCharsForDisplay(raw)}`;
+    });
+
+    expect(ptc.bundle.applied).toBe(true);
+    expect(ptc.bundle.localSupport.map((item: any) => [item.name, item.kind, item.startLine, item.endLine])).toEqual([
+      ["Id", "type", 1, 1],
+      ["Color", "enum", 3, 6],
+    ]);
+    expect(ptc.bundle.warnings).toEqual([]);
+    expect(text).toBe([
+      "[Symbol: paint (function), lines 12-14 of 14]", "", "## Requested symbol",
+      ...anchored(12, 14),
+      "", "## Local support",
+      ...anchored(1, 1),
+      ...anchored(3, 6),
+    ].join("\n"));
+  });
+
   it("says so when a bundle finds no local support", async () => {
     const sourceLines = [
       "export function lonely(n: number) {", "  return n + 1;", "}",
