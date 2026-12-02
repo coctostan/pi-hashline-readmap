@@ -8,7 +8,7 @@ import { readFile, stat } from "node:fs/promises";
 import type { FileMap, FileSymbol } from "../types.js";
 
 import { DetailLevel, SymbolKind } from "../enums.js";
-export const MAPPER_VERSION = 1;
+export const MAPPER_VERSION = 2;
 
 interface MarkdownHeading {
   level: number;
@@ -89,10 +89,10 @@ function convertHeadingsToSymbols(
 
   const rootSymbols: FileSymbol[] = [];
 
-  // Calculate end lines for each heading (next heading start - 1, or totalLines)
+  // A section runs to the line before the next heading at its level or higher, or to the end
   const headingsWithEnd = headings.map((h, i) => {
-    const nextHeading = headings[i + 1];
-    const endLine = nextHeading ? nextHeading.line - 1 : totalLines;
+    const next = headings.slice(i + 1).find((other) => other.level <= h.level);
+    const endLine = next ? next.line - 1 : totalLines;
     return { ...h, endLine };
   });
 
