@@ -89,28 +89,22 @@ function convertHeadingsToSymbols(
 
   const rootSymbols: FileSymbol[] = [];
 
-  // A section runs to the line before the next heading at its level or higher, or to the end
-  const headingsWithEnd = headings.map((h, i) => {
-    const next = headings.slice(i + 1).find((other) => other.level <= h.level);
-    const endLine = next ? next.line - 1 : totalLines;
-    return { ...h, endLine };
-  });
-
   // Build hierarchy based on levels
   const stack: { symbol: FileSymbol; level: number }[] = [];
 
-  for (const h of headingsWithEnd) {
+  for (const h of headings) {
     const symbol: FileSymbol = {
       name: h.text,
       kind: SymbolKind.Class, // Use Class for headings (visual hierarchy)
       startLine: h.line,
-      endLine: h.endLine,
+      endLine: totalLines,
       signature: `${"#".repeat(h.level)} ${h.text}`,
     };
 
-    // Pop stack until we find a parent with lower level
+    // A heading at this level or higher ends each open section at or below it on the line before
     let lastItem = stack.at(-1);
     while (stack.length > 0 && lastItem && lastItem.level >= h.level) {
+      lastItem.symbol.endLine = h.line - 1;
       stack.pop();
       lastItem = stack.at(-1);
     }
