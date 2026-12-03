@@ -9,7 +9,7 @@ import { normalizeToLF, stripBom } from "./edit-diff.js";
 import { ensureHashInit } from "./hashline.js";
 import { buildPtcError, buildPtcLine } from "./ptc-value.js";
 import { packageFileUrl } from "./package-root.js";
-import { resolveToCwd } from "./path-utils.js";
+import { cwdDisplayPath, resolveToCwd } from "./path-utils.js";
 import type { FileSymbol } from "./readmap/types.js";
 import { buildSgOutput, type SgOutputBudget } from "./sg-output.js";
 import { buildAstSearchRehydrateDescriptor, isContextHygieneDebugEnabled } from "./context-hygiene.js";
@@ -374,7 +374,7 @@ export function registerSgTool(pi: ExtensionAPI, options: SgToolOptions = {}) {
         const grouped = new Map<string, { abs: string; matches: SgMatch[] }>();
         for (const m of selectedMatches) {
           const abs = toAbsoluteFile(m);
-          const display = path.relative(ctx.cwd, abs);
+          const display = cwdDisplayPath(ctx.cwd, abs);
           const bucket = grouped.get(display);
           if (bucket) bucket.matches.push(m);
           else grouped.set(display, { abs, matches: [m] });

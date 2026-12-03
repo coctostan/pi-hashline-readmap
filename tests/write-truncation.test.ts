@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterEach } from "vitest";
-import { mkdtempSync, existsSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, existsSync, rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { ensureHashInit } from "../src/hashline.js";
@@ -106,5 +106,19 @@ describe("write large-result compaction (#273)", () => {
 
     expect(result.ptcValue.warnings).toEqual([]);
     expect(result.warnings).toEqual([]);
+  });
+
+  it("names a file outside the cwd by its absolute path", async () => {
+    tmpDir = mkdtempSync(join(tmpdir(), "write-truncation-"));
+    const cwd = join(tmpDir, "work");
+    mkdirSync(cwd);
+    const filePath = join(tmpDir, "other", "big.txt");
+    const content = Array.from({ length: 2100 }, (_, index) => `line ${index + 1}`).join("\n");
+    const bytes = Buffer.byteLength(content, "utf8");
+
+    const result = await executeWrite({ path: filePath, content, cwd });
+
+    expect(result.text).toBe(`Wrote ${filePath} (2100 lines, ${bytes} bytes). ${COMPACT_SUFFIX}`);
+    expect(result.ptcValue.path).toBe(filePath);
   });
 });

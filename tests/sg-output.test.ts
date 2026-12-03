@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, afterEach, beforeAll } from "vitest";
 import * as cp from "node:child_process";
-import { resolve, dirname, relative } from "node:path";
+import { resolve, dirname, relative, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { ensureHashInit, computeLineHash, escapeControlCharsForDisplay } from "../src/hashline.js";
 import * as sgModule from "../src/sg.js";
 import * as sgOutputModule from "../src/sg-output.js";
@@ -98,5 +99,35 @@ describe("buildSgOutput", () => {
     expect(built.ptcValue.tool).toBe("ast_search");
     expect(getTextContent(result)).toBe(built.text);
     expect(result.details?.ptcValue).toEqual(built.ptcValue);
+  });
+
+  it("names a file outside the cwd by its absolute path", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "sg-outside-")));
+    try {
+      const cwd = join(root, "work");
+      mkdirSync(cwd);
+      mkdirSync(join(root, "other"));
+      const filePath = join(root, "other", "a.ts");
+      writeFileSync(filePath, "export function alpha() {}\n");
+      const tool = await getSgTool();
+      vi.mocked(cp.execFile).mockImplementation((_cmd: any, _args: any, _opts: any, cb: any) => {
+        cb(null, JSON.stringify([
+          { file: filePath, range: { start: { line: 0, column: 0 }, end: { line: 0, column: 0 } } },
+        ]), "");
+        return {} as any;
+      });
+
+      const result = await tool.execute(
+        "tc",
+        { pattern: "export function $NAME() {}", path: filePath },
+        new AbortController().signal,
+        () => {},
+        { cwd },
+      );
+
+      expect(getTextContent(result).split("\n")[0]).toBe(`--- ${filePath} ---`);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

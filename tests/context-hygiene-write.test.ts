@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mkdtempSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { buildFileResource } from "../src/context-hygiene.js";
 import { executeWrite, registerWriteTool } from "../src/write.js";
@@ -72,7 +72,7 @@ describe("write contextHygiene metadata", () => {
     expect((result.details?.ptcValue as any).contextHygiene).toBeUndefined();
     expect(result.details?.ptcValue).toMatchObject({
       tool: "write",
-      path: relative(process.cwd(), filePath),
+      path: filePath,
       warnings: [],
     });
 
