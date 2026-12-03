@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.30.0] - 2026-12-03
+
+Scripts get the failures a tool probe found as coded values: a malformed `edit` anchor and a failed `grep` resolve under `errorMode: "value"` where they threw. `read`'s `bundle: "local"` survives an ambiguous name, a markdown section spans its subsections, and `ast_search` and `write` name a file outside the cwd by its absolute path.
+
+### Added
+
+- `edit` returns `invalid-anchor` for an anchor that is not `LINE:HASH` (`"abc"`, `"after line two"`) or names line 0, in `set_line`, `insert_after`, `replace_lines` and `copy_lines`, and writes nothing; under `errorMode: "value"` a script gets `{ ok: false, error: { code: "invalid-anchor" } }` where the call threw. Without value mode the message is unchanged (#355).
+- `grep` returns `path-not-found` for a missing path and `invalid-params-combo` for a regex or glob ripgrep can't parse, the regex message still ending in its `literal: true` hint; under `errorMode: "value"` these resolve as values where the call threw. Other rejections, an abort among them, still throw (#356).
+- `read` with `bundle: "local"` leaves a referenced name that matches several symbols out of the local support and names it in a `bundle-ambiguous-names` warning, in `warnings` and `bundle.warnings`; a bundle with no support reads `## Local support` then `[No local support found]`, where the heading stood empty (#357).
+
+### Changed
+
+- `bundle: "local"` no longer falls back to a plain read with a `bundle-context-unavailable` warning when a name is ambiguous; it returns the bundle without that name (#357).
+- `ast_search`'s `--- <path> ---` header and `write`'s `Wrote <path>` text and value `path` name a file outside the cwd by its absolute path, as `grep` does, where they read `../`-relative; a file inside the cwd keeps its cwd-relative path (#360).
+
+### Fixed
+
+- A markdown heading's symbol range now runs to the line before the next heading at its level or higher, so `## Usage` includes its `### Basic` and `### Advanced` subsections, where it ended before the first of them. The markdown mapper's `MAPPER_VERSION` is 2, so cached maps with the old ranges are dropped (#359).
 ## [0.29.0] - 2026-11-29
 
 Pi 1.7.0 is now the one tested host. `find` reads a pattern containing `/` from `path`, as Pi's own find does since 1.6.0, where it found nothing.
