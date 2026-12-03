@@ -15,7 +15,7 @@ import { buildGrepOutput } from "./grep-output.js";
 import { buildGrepRehydrateDescriptor } from "./context-hygiene.js";
 import { getOrGenerateMap } from "./map-cache.js";
 import { scopeGrepGroupsToSymbols } from "./grep-symbol-scope.js";
-import { resolveToCwd } from "./path-utils.js";
+import { cwdDisplayPath, resolveToCwd } from "./path-utils.js";
 import { throwIfAborted } from "./runtime.js";
 import { Text } from "@earendil-works/pi-tui";
 import { formatGrepCallText, formatGrepResultText } from "./grep-render-helpers.js";
@@ -703,15 +703,10 @@ export function registerGrepTool(pi: ExtensionAPI, options: GrepToolOptions = {}
 					files: truncatedIR.files.map((file) => ({ ...file, path: toAbsolutePath(file.path) })),
 				}
 				: truncatedIR;
-// Name each file from the cwd, as read and edit resolve paths; a file outside it keeps its absolute path.
-const cwdDisplayPath = (absolutePath: string): string => {
-	const relative = path.relative(ctx.cwd, absolutePath);
-	return relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative) ? absolutePath : relative;
-};
 let renderedGroups = outputIR.files.map((file) => {
 	const absolutePath = summary ? file.path : toAbsolutePath(file.path);
 	return {
-	displayPath: cwdDisplayPath(absolutePath),
+	displayPath: cwdDisplayPath(ctx.cwd, absolutePath),
 	absolutePath,
 	matchCount: file.matchCount,
 	entries: file.lines.map((line) => {
