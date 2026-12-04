@@ -229,12 +229,26 @@ try {
     };
     const codemode = createCodemodeToolDefinition(codemodeOptions);
     const registered = [...declared, codemode];
-    const prepared = codemode.prepareLoadout({
+    const loadoutArgs = {
       declared: registered, callable: declared, registered,
       getExposure: name => name === "codemode" ? "model-only" : "direct",
       getNamespace: () => undefined,
       getPromptGuidelines: name => registered.find(tool => tool.name === name)?.promptGuidelines ?? [],
-    });
+    };
+    const prepared = codemode.prepareLoadout(loadoutArgs);
+    // The smallest inline budget at which Pi lists every tool, searched through Pi's own cost rule.
+    const sectionsAt = budget => createCodemodeToolDefinition({ ...codemodeOptions, getInlineBudget: () => budget })
+      .prepareLoadout(loadoutArgs).descriptions.codemode.split("\n### `").length;
+    const allSections = sectionsAt(Infinity);
+    let [low, high] = [0, 1];
+    while (sectionsAt(high) < allSections) [low, high] = [high, high * 2];
+    while (high - low > 1) {
+      const mid = Math.floor((low + high) / 2);
+      if (sectionsAt(mid) < allSections) low = mid; else high = mid;
+    }
+    const catalogTokens = sectionsAt(low) === allSections ? low : high;
+    assert.ok(sectionsAt(catalogTokens) === allSections && (catalogTokens === 0 || sectionsAt(catalogTokens - 1) < allSections),
+      `catalogTokens ${catalogTokens} is not the smallest budget listing every tool`);
     const hidden = new Set(prepared.hiddenDeclarations ?? []);
     const modelTools = registered.filter(tool => !hidden.has(tool.name));
     const declarations = modelTools.map(tool => ({
@@ -248,7 +262,7 @@ try {
       hidden: [...hidden], modelTools: modelTools.map(tool => tool.name),
       description: prepared.descriptions.codemode, descriptions: prepared.descriptions,
       declarationBytes: Buffer.byteLength(serializedDeclarations),
-      estimatedDeclarationTokens: serializedDeclarations.length / 4,
+      estimatedDeclarationTokens: serializedDeclarations.length / 4, catalogTokens,
     };
     async function direct(name, args) {
       const started = performance.now();

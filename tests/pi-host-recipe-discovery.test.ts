@@ -16,7 +16,7 @@ it("retains hidden safety guidelines within the default declaration budget", () 
   });
   assert.equal(report.loadout.defaultInlineBudget, 3000);
   for (const name of ["read", "edit", "grep", "ast_search", "write", "ls", "find", "bash"]) {
-    assert.ok(report.loadout.description.includes("### " + String.fromCharCode(96) + name + String.fromCharCode(96)), name + " omitted from default budget");
+    assert.ok(report.loadout.description.includes("### " + String.fromCharCode(96) + name + String.fromCharCode(96)), `${name} omitted from default budget: catalog needs ${report.loadout.catalogTokens} estimated tokens of ${report.loadout.defaultInlineBudget}`);
   }
   assert.match(report.loadout.description, /fresh LINE:HASH/);
   assert.match(report.loadout.description, /small changes/);
@@ -34,7 +34,7 @@ it("keeps all nine tool sections and contract hints within the default budget", 
   assert.equal(report.loadout.defaultInlineBudget, 3000);
   const catalog = report.loadout.description;
   for (const name of ["read", "edit", "grep", "ast_search", "write", "ls", "find", "bash", "nu"]) {
-    assert.ok(catalog.includes("### `" + name + "`"), name + " omitted from default budget");
+    assert.ok(catalog.includes("### `" + name + "`"), `${name} omitted from default budget: catalog needs ${report.loadout.catalogTokens} estimated tokens of ${report.loadout.defaultInlineBudget}`);
   }
   for (const hint of [
     "Positive 1-indexed int or base-10 string; symbol wins",
