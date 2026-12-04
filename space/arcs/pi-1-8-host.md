@@ -20,7 +20,7 @@ The extension is developed and tested against Pi 1.8.0 as its one host (ruling 0
 - [ ] 0.31.0 is released: the version is 0.31.0, and its `[0.31.0]` CHANGELOG entry names Pi 1.8.0 as the tested host and the outside-path display — verified by `tests/package-version.test.ts`, `tests/package-changelog.test.ts` and the `pi-compatibility` workflow on the release commit (ran at shape: version 0.30.0)
 
 ## Now
-slice 1 (Locked host moves to Pi 1.8.0) is done. Slices 2 to 6 are next, none started. Next action: slice 2 (Dead code paths are cut) in a fresh session.
+slice 1 (Locked host moves to Pi 1.8.0) is done. slice 2 (Dead code paths are cut) stopped before its plan, on the stop below; slices 3 to 6 are next, none started. Next action: `resume` on that stop's answer, or slice 3 (Outside files list absolute) meanwhile.
 
 ## Design
 - **Chosen:** each item lands where it lives: the lock and docs together, the two cuts in place, the TUI lists calling `cwdDisplayPath` as the model-facing text does, the budget numbers in the test's own assertion message from the `estimatedDeclarationTokens` the harness already reports, and pi-codegraph's contract as golden vectors in one test of ours, the same lines its own test uses.
@@ -69,3 +69,11 @@ slice 1 (Locked host moves to Pi 1.8.0) is done. Slices 2 to 6 are next, none st
 - [0003 Host-provided peers keep "*" ranges](../decisions/0003-host-peers-stay-wildcard.md)
 - [0005 One tested host](../decisions/0005-one-tested-host.md)
 - Owner, 2026-12-04 (chat): check Pi 1.8.0 first, then move the lock with the version named once; take the cuts of known-bugs (Known bugs stop recurring), own-changes (Own changes keep anchors exact) and probe-findings (The tool probe's findings are fixed), the budget numbers, the bench flake (diagnose first, scratch-repo guard as fallback) and codegraph's handoff as a pin test; 0.31.0, merged by the agent, published by the owner.
+
+## Stops
+- slice 2 (Dead code paths are cut) · 2026-12-04 · open
+  why: the grep cut changes behaviour, a shape deviation: `limit` isn't a dead fallback, since when Pi's 50 KB byte cap cuts a limit-hit result the parsed `totalMatches` falls below the limit (measured on main: `limit: 120`, 150 lines of 487 chars, `totalMatches` 102, notice `Search stopped at 120 matches`), so the planned message would read `Search stopped at 102`
+  needs: whether the grep half keeps the limit count, and with it done-when check 3's wording
+  1. Keep the count: make `limit` required, cut only the `?? input.totalMatches` fallback, pin the byte-truncated case in a test; check 3's pattern becomes `limit\?: number;|input\.limit \?\?|options\.wasReadInSession\?\.\(absolutePath\)\) options\.onFileAnchored` → the next session plans slice 2 on that and builds both cuts (recommended)
+  2. Edit half only: cut `src/edit.ts:1311`'s re-note (a no-op: `note` adds to the `Set` `has` already holds), leave grep as it is; check 3 drops its grep terms → the next session plans and builds the edit cut alone
+  3. Accept the change: the notice names the parsed count (`Search stopped at 102`) as shaped; check 3 stands → the next session builds slice 2 as shaped, with a test pinning the new count
