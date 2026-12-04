@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -45,6 +46,24 @@ describe("search TUI renderers", () => {
     expect(textOf(sg.renderCall({ pattern: "console.log($A)", path: "src", lang: "typescript" }, theme))).toBe("ast_search /console.log($A)/ in src (typescript)");
     const result = { content: [{ type: "text", text: "src/a.ts\n1:abc|console.log(a)" }], details: { ptcValue: { tool: "ast_search", files: [{ path: `${process.cwd()}/src/a.ts`, lines: [{ line: 1 }] }] } } };
     expect(textOf(sg.renderResult(result, {}, theme, { cwd: process.cwd() }))).toBe("↳ 1 anchored line in 1 file • Ctrl+O to expand");
+  });
+
+  it("lists a file outside the cwd by its absolute path and one inside cwd-relative in the expanded views", () => {
+    setCapabilities({ images: null, trueColor: true, hyperlinks: false });
+    const cwd = process.cwd();
+    const outside = resolve(tmpdir(), "outside-probe", "a.ts");
+    const inside = `${cwd}/src/a.ts`;
+    const grep = capture(registerGrepTool as any);
+    const grepResult = { content: [{ type: "text", text: "a.ts:1:abc|x" }], details: { ptcValue: { tool: "grep", summary: false, totalMatches: 3, records: [{ path: outside, kind: "match" }, { path: outside, kind: "match" }, { path: inside, kind: "match" }] } } };
+    const grepLines = textOf(grep.renderResult(grepResult, { expanded: true }, theme, { expanded: true, cwd })).split("\n");
+    expect(grepLines).toContain(`  ${outside} (2)`);
+    expect(grepLines).toContain("  src/a.ts (1)");
+
+    const sg = capture(registerSgTool as any);
+    const sgResult = { content: [{ type: "text", text: "a.ts\n1:abc|x" }], details: { ptcValue: { tool: "ast_search", files: [{ path: outside, lines: [{ line: 1 }, { line: 2 }] }, { path: inside, lines: [{ line: 1 }] }] } } };
+    const sgLines = textOf(sg.renderResult(sgResult, { expanded: true }, theme, { expanded: true, cwd })).split("\n");
+    expect(sgLines).toContain(`  ${outside} (2)`);
+    expect(sgLines).toContain("  src/a.ts (1)");
   });
 
   it("distinguishes anchored lines from omitted raw AST matches", () => {
