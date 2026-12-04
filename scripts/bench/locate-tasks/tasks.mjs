@@ -19,7 +19,8 @@ export const SNAPSHOT = "06f775188a9d88496fb1bef2d54ba1b77aaf85ef";
 export function extractSnapshot(dir) {
 	mkdirSync(dir, { recursive: true });
 	const archive = execFileSync("git", ["-C", REPO, "archive", SNAPSHOT], { maxBuffer: 512 * 1024 * 1024 });
-	execFileSync("tar", ["-x", "-C", dir], { input: archive });
+	// --ignore-zeros reads to EOF: bsdtar otherwise exits at the end-of-archive marker, and a padding write still pending fails EPIPE.
+	execFileSync("tar", ["-x", "--ignore-zeros", "-C", dir], { input: archive });
 }
 
 function snapshotFile(path) {

@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -473,8 +473,10 @@ describe("guardedWorker", () => {
 	});
 });
 describe("tool-ab.mjs through a stub host", () => {
-	const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-	const script = join(repo, "scripts/bench/tool-ab.mjs");
+	const checkout = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+	// The harness guards the checkout it runs from: run it from a scratch clone, so another test writing into this one fails no run.
+	let repo: string;
+	let script: string;
 	let scratch: string;
 	let host: string;
 	let out: string;
@@ -486,9 +488,19 @@ describe("tool-ab.mjs through a stub host", () => {
 	);
 
 	beforeAll(() => {
-		scratch = mkdtempSync(join(tmpdir(), "tool-ab-cli-"));
+		scratch = realpathSync(mkdtempSync(join(tmpdir(), "tool-ab-cli-")));
+		repo = join(scratch, "repo");
 		host = join(scratch, "host");
 		out = join(scratch, "out");
+		// Shared objects keep the locate snapshot reachable; the scripts are copied from the working tree, so uncommitted edits run.
+		execFileSync("git", ["clone", "--quiet", "--shared", "--no-checkout", checkout, repo]);
+		cpSync(join(checkout, "scripts"), join(repo, "scripts"), { recursive: true });
+		for (const dir of ["node_modules", "src"]) symlinkSync(join(checkout, dir), join(repo, dir));
+		// Committed alone, so the scratch checkout is clean, as the harness's own would be.
+		const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", ...args], { cwd: repo, stdio: "ignore" });
+		git("add", "-A");
+		git("commit", "--quiet", "--no-verify", "-m", "scripts");
+		script = join(repo, "scripts/bench/tool-ab.mjs");
 		mkdirSync(host);
 		// A host whose Pi CLI records the arguments and the PI_HASHLINE_BUILTIN it was launched with.
 		writeFileSync(join(host, "package.json"), JSON.stringify({ version: "0.0.0-stub", bin: { pi: "cli.mjs" } }));
