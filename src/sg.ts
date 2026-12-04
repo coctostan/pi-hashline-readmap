@@ -536,7 +536,7 @@ export function registerSgTool(pi: ExtensionAPI, options: SgToolOptions = {}) {
       );
       if (expanded) {
         for (const file of files.slice(0, 20)) {
-          const display = path.relative(cwd, file.path) || file.path;
+          const display = cwdDisplayPath(cwd, file.path);
           text += "\n" + theme.fg("dim", `  ${display} (${file.lines.length})`);
         }
         if (files.length > 20) text += "\n" + theme.fg("muted", `  … and ${files.length - 20} more files`);

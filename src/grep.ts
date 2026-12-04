@@ -917,7 +917,7 @@ if (p.scope === "symbol" && !summary) {
 				const fileCounts = new Map<string, number>();
 				for (const r of ptcValue.records) if (r.path && r.kind === "match") fileCounts.set(r.path, (fileCounts.get(r.path) ?? 0) + 1);
 				for (const [filePath, count] of [...fileCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20)) {
-					const display = path.relative(cwd, filePath) || filePath;
+					const display = cwdDisplayPath(cwd, filePath);
 					text += "\n" + theme.fg("dim", `  ${display} (${count})`);
 				}
 				if (fileCounts.size > 20) text += "\n" + theme.fg("muted", `  … and ${fileCounts.size - 20} more files`);
