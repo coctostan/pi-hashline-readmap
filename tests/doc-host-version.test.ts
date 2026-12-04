@@ -48,6 +48,16 @@ describe("host version in the docs", () => {
     expect(violations).toEqual([]);
   });
 
+  it("names the locked Pi version once across README.md and AGENTS.md", () => {
+    const mentions = ["README.md", "AGENTS.md"].flatMap((file) =>
+      readFileSync(file, "utf8").split("\n").flatMap((line, index) =>
+        line.includes(`Pi ${lockedPi}`) ? [`${file}:${index + 1}`] : [],
+      ),
+    );
+    expect(mentions, `Pi ${lockedPi} named at ${mentions.join(", ")}`).toHaveLength(1);
+    expect(mentions[0]).toMatch(/^README\.md:/);
+  });
+
   it("applies the rule to each form", () => {
     expect(hostVersionViolations("the locked Pi 1.4.0 host", "1.4.0")).toEqual([]);
     expect(hostVersionViolations("on Pi 1.4", "1.4.0")).toEqual([]);
