@@ -90,6 +90,7 @@ describe("buildGrepOutput", () => {
     const out = buildGrepOutput({
       summary: false,
       totalMatches: 1,
+      limit: 100,
       native: { limitReached: false, truncated: false, linesTruncated: false },
       groups: [
         {
@@ -116,6 +117,7 @@ describe("buildGrepOutput", () => {
     const out = buildGrepOutput({
       summary: false,
       totalMatches: 1,
+      limit: 100,
       native: { limitReached: false, truncated: false, linesTruncated: false },
       groups: [
         {
@@ -142,6 +144,7 @@ describe("buildGrepOutput", () => {
     const out = buildGrepOutput({
       summary: false,
       totalMatches: 1,
+      limit: 100,
       native: { limitReached: false, truncated: false, linesTruncated: false },
       groups: [
         {

@@ -34,4 +34,21 @@ describe("grep positive match-limit notice", () => {
       expect(result.details.ptcValue.completeness.search).toBe(search);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
+
+  it("names the limit, not the parsed count, when the byte cap also cut the result", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pi-grep-limit-bytes-"));
+    try {
+      const filePath = join(dir, "wide.txt");
+      // 150 matches of 487 chars: the 120th match falls past Pi's 50 KB output cap.
+      writeFileSync(filePath, `needle ${"x".repeat(480)}\n`.repeat(150), "utf8");
+      const result = await captureGrepTool().execute(
+        "grep-limit-bytes", { pattern: "needle", path: filePath, literal: true, limit: 120 },
+        new AbortController().signal, () => {}, { cwd: process.cwd() },
+      );
+      const text = result.content.find((item: any) => item.type === "text")?.text ?? "";
+      expect(result.details.ptcValue.completeness.nativeTruncated).toBe(true);
+      expect(result.details.ptcValue.totalMatches).toBeLessThan(120);
+      expect(text).toContain("[Search stopped at 120 matches; completeness unknown — refine pattern or increase limit]");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
 });

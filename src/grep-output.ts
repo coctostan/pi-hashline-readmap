@@ -66,7 +66,7 @@ export interface BuildGrepOutputInput {
   summary: boolean;
   totalMatches: number;
   groups: GrepOutputGroup[];
-  limit?: number;
+  limit: number;
   native: { limitReached: boolean; truncated: boolean; linesTruncated: boolean };
   searchUnknown?: boolean;
   records: GrepOutputRecord[];
@@ -156,7 +156,7 @@ export function buildGrepOutput(input: BuildGrepOutputInput): GrepOutputResult {
     text += `\n\n${input.passthroughLines!.join("\n")}`;
   }
   if (input.native.limitReached) {
-    text += `\n\n[Search stopped at ${input.limit ?? input.totalMatches} matches; completeness unknown — refine pattern or increase limit]`;
+    text += `\n\n[Search stopped at ${input.limit} matches; completeness unknown — refine pattern or increase limit]`;
   }
   if (!input.summary && input.scopeMode === "symbol" && (input.scopeWarnings?.length ?? 0) > 0) {
     text = `${input.scopeWarnings!.map((warning) => warning.message).join("\n\n")}\n\n${text}`;
