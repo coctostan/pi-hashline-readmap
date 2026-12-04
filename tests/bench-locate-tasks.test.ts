@@ -1,4 +1,5 @@
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -35,6 +36,23 @@ describe("locate-first tasks", () => {
 	it("extract the pinned snapshot verbatim", () => {
 		expect(listFiles(pristine).length).toBe(856);
 	});
+
+	it("extract the snapshot when tar exits before its input ends", () => {
+		// bsdtar stops at the end-of-archive marker; bytes past it, as git archive's padding, fail an unread write EPIPE. A megabyte makes that certain.
+		const bin = join(scratch, "padded-git");
+		mkdirSync(bin);
+		const git = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+		writeFileSync(join(bin, "git"), `#!/bin/sh\n"${git}" "$@" || exit\nhead -c 1048576 /dev/zero\n`, { mode: 0o755 });
+		const path = process.env.PATH;
+		process.env.PATH = `${bin}:${path}`;
+		try {
+			const dir = join(scratch, "padded");
+			extractSnapshot(dir);
+			expect(listFiles(dir).length).toBe(856);
+		} finally {
+			process.env.PATH = path;
+		}
+	}, 60_000);
 
 	describe.each(TASKS.map((task) => [task.id, task] as const))("%s", (_id, task) => {
 		it("names a behaviour in its prompt, never a snapshot file", () => {
