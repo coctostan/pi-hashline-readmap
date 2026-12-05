@@ -20,7 +20,7 @@ The extension is developed and tested against Pi 1.8.0 as its one host (ruling 0
 - [ ] 0.31.0 is released: the version is 0.31.0, and its `[0.31.0]` CHANGELOG entry names Pi 1.8.0 as the tested host and the outside-path display — verified by `tests/package-version.test.ts`, `tests/package-changelog.test.ts` and the `pi-compatibility` workflow on the release commit (ran at shape: version 0.30.0)
 
 ## Now
-slices 1 (Locked host moves to Pi 1.8.0), 2 (Dead code paths are cut), 3 (Outside files list absolute), 4 (Budget failure shows its numbers), 5 (Line hash contract is pinned), 6 (Bench test survives the full suite) and 7 (Release 0.31.0) are done. Next action: check the `pi-compatibility` workflow on the release's merge commit, then `close` in a fresh session.
+slices 1 (Locked host moves to Pi 1.8.0), 2 (Dead code paths are cut), 3 (Outside files list absolute), 4 (Budget failure shows its numbers), 5 (Line hash contract is pinned), 6 (Bench test survives the full suite) and 7 (Release 0.31.0) are done; the `pi-compatibility` workflow passed on the release's merge commit `289516ef` (run 47530729886, both jobs). Next action: `close` in a fresh session.
 
 ## Design
 - **Chosen:** each item lands where it lives: the lock and docs together, the two cuts in place, the TUI lists calling `cwdDisplayPath` as the model-facing text does, the budget numbers in the test's own assertion message from the `estimatedDeclarationTokens` the harness already reports, and pi-codegraph's contract as golden vectors in one test of ours, the same lines its own test uses.
