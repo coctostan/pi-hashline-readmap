@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.31.0] - 2026-12-05
+
+Pi 1.8.0 is now the one tested host. Grep's and ast_search's expanded terminal view name a file outside the cwd by its absolute path, as their model-facing text does since 0.30.0.
+
+### Changed
+
+- The extension is developed and tested against exactly one Pi host, Pi 1.8.0, which `package-lock.json` locks; Pi 1.7.0 is no longer tested. Peer ranges stay `"*"` (#362).
+- The file list in `grep`'s and `ast_search`'s expanded terminal view names a file outside the cwd by its absolute path, where it read `../`-relative; a file inside the cwd keeps its cwd-relative path (#364).
+
 ## [0.30.0] - 2026-12-03
 
 Scripts get the failures a tool probe found as coded values: a malformed `edit` anchor and a failed `grep` resolve under `errorMode: "value"` where they threw. `read`'s `bundle: "local"` survives an ambiguous name, a markdown section spans its subsections, and `ast_search` and `write` name a file outside the cwd by its absolute path.
@@ -22,6 +31,7 @@ Scripts get the failures a tool probe found as coded values: a malformed `edit` 
 ### Fixed
 
 - A markdown heading's symbol range now runs to the line before the next heading at its level or higher, so `## Usage` includes its `### Basic` and `### Advanced` subsections, where it ended before the first of them. The markdown mapper's `MAPPER_VERSION` is 2, so cached maps with the old ranges are dropped (#359).
+
 ## [0.29.0] - 2026-11-29
 
 Pi 1.7.0 is now the one tested host. `find` reads a pattern containing `/` from `path`, as Pi's own find does since 1.6.0, where it found nothing.
