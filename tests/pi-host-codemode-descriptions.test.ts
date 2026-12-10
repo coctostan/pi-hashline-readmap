@@ -25,3 +25,10 @@ it("lists every Hashline output schema's fields in its Codemode line on the sele
     assert.ok(!String(description).includes("shows its type"), name + " gets the describeTool pointer");
   }
 });
+
+it("leaves nu's description without a Codemode line, since nu resolves to its text", () => {
+  const { mode, modelTools, descriptions } = runProgram({ steps: [] }).loadout;
+  assert.equal(mode, "on");
+  assert.ok(modelTools.includes("nu"), "nu is declared to the model");
+  assert.equal(descriptions.nu, undefined, "nu gets a Codemode line");
+});

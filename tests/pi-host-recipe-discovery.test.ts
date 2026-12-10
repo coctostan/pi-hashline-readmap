@@ -65,3 +65,48 @@ it("keeps every contract hint in the codemode section or, for deferred tools, de
     for (const hint of hints[name]) assert.ok(described[name].includes(hint), name + " describeTool hint missing: " + hint);
   }
 }, 130_000);
+
+const HASHLINE_TOOLS = ["read", "edit", "grep", "ast_search", "write", "bash", "nu", "ls", "find"];
+
+it("api() answers every Hashline tool whole, deferred ls and find by name and by query", () => {
+  const report = runProgram({ mode: "only", steps: [{ code: String.raw`
+    const out = {};
+    for (const name of ${JSON.stringify(HASHLINE_TOOLS)}) out[name] = await api(name);
+    out.lsQuery = await api({ query: "list directory entries" });
+    out.findQuery = await api({ query: "find files by glob" });
+    text(JSON.stringify(out));
+  ` }] });
+  const answers = jsonOf(report);
+  for (const name of HASHLINE_TOOLS) {
+    assert.ok(answers[name].includes("tools." + name + "(args: "), name + " missing from api(): " + answers[name]);
+    // Pi marks text it cut short with "…".
+    assert.ok(!answers[name].includes("…"), name + " clipped by api(): " + answers[name]);
+  }
+  const hints: Record<string, string[]> = {
+    read: ["Positive 1-indexed int or base-10 string; symbol wins", "0-based char offset into one line; needs offset",
+      "Chars per line; default 500, max 10000", "never print base64"],
+    edit: ["fresh LINE:HASH"],
+    write: ["small changes"],
+    grep: ["Non-negative int/base-10 string; requires scope: symbol", "omittedMatches"],
+    // api() drops a field note's final period.
+    find: ["From the cwd, absolute outside it; pass to read/edit as-is */"],
+    ls: ["Entry basename; join to the returned path before read/edit */",
+      "Resolved absolute directory; join with entries[].name before read/edit */"],
+  };
+  for (const [name, expected] of Object.entries(hints)) {
+    for (const hint of expected) assert.ok(answers[name].includes(hint), name + " api() hint missing: " + hint);
+  }
+  assert.match(answers.lsQuery, /^\/\/ best matches[^\n]*\n(\/\/[^\n]*\n)*tools\.ls\(/);
+  assert.match(answers.findQuery, /^\/\/ best matches[^\n]*\n(\/\/[^\n]*\n)*tools\.find\(/);
+}, 130_000);
+
+it("keeps searchTools and describeTool answering for scripts written against them", () => {
+  const report = runProgram({ mode: "only", steps: [{
+    code: 'text({ search: await searchTools("list directory"), find: await describeTool("find"), unknown: await describeTool("nope") ?? null });',
+  }] });
+  const value = jsonOf(report);
+  assert.equal(value.search[0].name, "ls");
+  assert.match(value.search[0].description, /Join ls result\.path with entries\[\]\.name/);
+  assert.match(value.find, /declare const tools: \{ find\(args/);
+  assert.equal(value.unknown, null);
+}, 130_000);
