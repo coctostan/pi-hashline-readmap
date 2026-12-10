@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "vitest";
 import { jsonOf, recipe, runProgram } from "./helpers/codemode-recipes.js";
 import { NUMERIC_HINTS } from "./helpers/tool-contract-pins.js";
+import { isSgAvailable } from "../src/sg.js";
 
 // Mode `only` lists the active direct tools; deferred `ls` and `find` stay unnamed (Pi's createCodemodeSection).
 const SECTION_TOOLS = ["read", "edit", "grep", "ast_search", "write", "bash", "nu"];
@@ -88,17 +89,54 @@ it("api() answers every Hashline tool whole, deferred ls and find by name and by
     const rendered = param + "?: number | string /* " + hint + " */";
     assert.ok(answers[name].includes(rendered), name + " api() hint missing: " + rendered);
   }
-  // Guidelines as their own comment lines, and output field notes, which api() renders without a final period.
-  const lines: Record<string, string[]> = {
-    read: ["// - Project read fields; image() forwards images; never print base64."],
-    edit: ["// - Edit existing files with fresh LINE:HASH."],
-    write: ["// - Use edit, not write, for small changes."],
-    grep: ["// - Check grep completeness and omittedMatches before exhaustive claims."],
+  // Every guideline each tool registers, in order, each its own comment line.
+  const guidelines: Record<string, string[]> = {
+    read: [
+      "Read files/images, ranges, symbols, edit anchors.",
+      "Read images as attachments; OCR only if needed.",
+      "Project read fields; image() forwards images; never print base64.",
+    ],
+    edit: [
+      "Edit existing files with fresh LINE:HASH.",
+      "Edit: copy_lines/move_lines; replace only if anchors fail.",
+      "Serialize same-file edits; reacquire anchors after mutations.",
+    ],
+    grep: [
+      "Grep text for edit-ready anchors.",
+      // index.ts registers this guideline by whether ast-grep runs here.
+      isSgAvailable()
+        ? "Use grep summary for counts; use ast_search for structural code patterns."
+        : "Use grep summary for counts; install ast-grep to enable ast_search.",
+      "Check grep completeness and omittedMatches before exhaustive claims.",
+    ],
+    ast_search: ["Use ast_search for AST patterns."],
+    write: [
+      "Write new files or intentionally overwrite whole files.",
+      "Use edit, not write, for small changes.",
+    ],
+    bash: [
+      "Use bash for tests, builds, git, package managers, external CLIs, and listing files.",
+      "Do not use bash cat/head/tail/grep/rg/sed/awk for repo files.",
+      "Use read/grep/edit/write for repo file reads, searches and edits.",
+    ],
+    nu: ["Deprecated nu: prefer read/grep/ast_search and codemode; use bash for CLIs and file listing."],
+    ls: ["Ls one directory; optional glob.", "Join ls result.path with entries[].name before read/edit."],
+    find: [
+      "Find files recursively by glob.",
+      "Pass find entries to read/edit as-is: cwd-relative, absolute outside the cwd.",
+    ],
+  };
+  for (const name of HASHLINE_TOOLS) {
+    const shown = answers[name].split("\n").filter((line: string) => line.startsWith("// - "));
+    assert.deepEqual(shown, guidelines[name].map((line) => "// - " + line), name + " api() guidelines");
+  }
+  // Output field notes, which api() renders without a final period.
+  const fields: Record<string, string[]> = {
     find: ["path: string /* From the cwd, absolute outside it; pass to read/edit as-is */"],
     ls: ["name: string /* Entry basename; join to the returned path before read/edit */",
       "path: string /* Resolved absolute directory; join with entries[].name before read/edit */"],
   };
-  for (const [name, expected] of Object.entries(lines)) {
+  for (const [name, expected] of Object.entries(fields)) {
     for (const line of expected) assert.ok(answers[name].includes(line), name + " api() line missing: " + line);
   }
   assert.match(answers.lsQuery, /^\/\/ best matches[^\n]*\n(\/\/[^\n]*\n)*tools\.ls\(/);
