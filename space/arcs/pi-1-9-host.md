@@ -17,7 +17,7 @@ The extension is developed and tested against Pi 1.9.0 as its one host (ruling 0
 - [ ] 0.32.0 is released: the version is 0.32.0, its `[0.32.0]` CHANGELOG entry names Pi 1.9.0 as the tested host and the codemode `api()` / `<codemode>` doc updates, and the `pi-compatibility` workflow is green on the release commit (verified on GitHub Actions) — verified by `tests/package-version.test.ts`, `tests/package-changelog.test.ts`, and `gh run list --workflow pi-compatibility.yml` on the release commit (ran at shape: `package.json` version `0.31.0`)
 
 ## Now
-Slices 1 (Locked host moves to Pi 1.9.0), 2 (Host tests pin Pi 1.9.0 codemode surfaces), 3 (Codemode docs adopt Pi 1.9.0 discovery), 4 (Source comments drop stale host versions) and 5 (Release 0.32.0) are done; the `pi-compatibility` workflow passed on the release's merge commit `ac5022a3` (run 48581785044, both jobs). The owner published 0.32.0 to npm (`latest`, 2026-12-10T16:19:52Z, shasum `ec145468`, 133 files, gitHead `594e013c`). Next action: `close` in a fresh session.
+Slices 1 (Locked host moves to Pi 1.9.0), 2 (Host tests pin Pi 1.9.0 codemode surfaces), 3 (Codemode docs adopt Pi 1.9.0 discovery), 4 (Source comments drop stale host versions) and 5 (Release 0.32.0) are done; 0.32.0 is on npm. `close` stopped at step 2: the arc-close spec review found done-when checks 3 and 4 met in part (see Stops). Next action: the owner's answer to the stop, then `resume`.
 
 ## Design
 - **Chosen:** Keep `tests/helpers/selected-host-codemode.mjs` calling Pi 1.9.0's exported `createCodemodeToolDefinition`, `createCodemodeSection`, and `SETTINGS_DEFAULTS.codemode.inlineBudget` directly (exposing `loadout.section` for the `<codemode>` system prompt section and deleting the removed `createCodemodeDescription`/`catalogTokens` code), while pinning `session.getAllTools().outputSchema` in the existing real-`AgentSession` test (`tests/tool-ruling-registration.test.ts`), `api()` + `createCodemodeSection` in `tests/pi-host-recipe-discovery.test.ts` and `tests/pi-host-codemode-boundaries.test.ts`, and `nu`'s omitted `Codemode:` line in `tests/pi-host-codemode-descriptions.test.ts`.
@@ -61,3 +61,11 @@ Slices 1 (Locked host moves to Pi 1.9.0), 2 (Host tests pin Pi 1.9.0 codemode su
 - [0005 One tested host](../decisions/0005-one-tested-host.md)
 - [0008 ls and find stay deferred; grep stays declared](../decisions/0008-ls-find-deferred-grep-kept.md)
 - Owner, 2026-12-09 (chat): move the locked host to Pi 1.9.0, adapt the codemode harness and host tests for `<codemode>` / `inlineBudget: 0` (retiring pi-1-8-host (Pi 1.8.0 is the one tested host)'s 2998/3000 follow-up), adopt and pin `api()`, `nu` suffix omission, and `session.getAllTools().outputSchema`, neutralize the four `"Pi 1.7.0's"` source comments, keep `ls`/`find` un-namespaced, leave unrelated waiting follow-ups for later, and release 0.32.0 (agent-merged, owner publishes).
+
+## Stops
+- close · 2026-12-10 · open
+  why: the arc-close spec review (openai-codex/gpt-6.2-sol `b0f31fef4a5c`) found valid findings against done-when checks 3 and 4, though every verified-by command passes: `docs/codemode-recipes.md:23` says `<codemode>` names every non-declared callable tool (Pi 1.9.0's `createCodemodeSection` names no deferred tool), `docs/structured-output.md:125` gives each tool a `Codemode:` line (`nu` has none in `mode: "on"`), and `api()` safety guidelines are pinned for read, edit, write and grep alone, one line each (bash's and edit's `Serialize same-file edits` unpinned)
+  needs: whether the three findings get a fix slice before close, or close goes on with them as follow-ups
+  1. Fix slice → the next session runs `shape` to add slice 6 (Close review findings are fixed), `fixes` checks 3 and 4: reword the two doc lines, pin each Hashline guideline in `api()`; `slice` builds it, then `close` reruns from step 1 (recommended)
+  2. Docs now, pins later → slice 6 fixes the two doc lines alone; the `api()` guideline pins become a follow-up; `close` reruns after it
+  3. Accept all three → `close` resumes at step 3, each finding a follow-up bullet, checks 3 and 4 ticked on their passing commands
