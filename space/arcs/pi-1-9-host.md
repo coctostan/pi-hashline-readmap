@@ -17,7 +17,7 @@ The extension is developed and tested against Pi 1.9.0 as its one host (ruling 0
 - [ ] 0.32.0 is released: the version is 0.32.0, its `[0.32.0]` CHANGELOG entry names Pi 1.9.0 as the tested host and the codemode `api()` / `<codemode>` doc updates, and the `pi-compatibility` workflow is green on the release commit (verified on GitHub Actions) — verified by `tests/package-version.test.ts`, `tests/package-changelog.test.ts`, and `gh run list --workflow pi-compatibility.yml` on the release commit (ran at shape: `package.json` version `0.31.0`)
 
 ## Now
-Slices 1 (Locked host moves to Pi 1.9.0) to 5 (Release 0.32.0) are done; 0.32.0 is on npm. Close stopped on its spec review; the owner picked a fix slice. Active: slice 6 (Close review findings are fixed) on `pi-1-9-host/06-close-review-findings`; then `close` again from step 1.
+Slices 1 (Locked host moves to Pi 1.9.0) to 5 (Release 0.32.0) are done; 0.32.0 is on npm. Slice 6 (Close review findings are fixed) is built, reviewed and reconciled on `pi-1-9-host/06-close-review-findings` (wip `20ef521b`), PR #374 open; its land stopped on GitHub GraphQL errors. Next: `resume`, then `close` again from step 1.
 
 ## Design
 - **Chosen:** Keep `tests/helpers/selected-host-codemode.mjs` calling Pi 1.9.0's exported `createCodemodeToolDefinition`, `createCodemodeSection`, and `SETTINGS_DEFAULTS.codemode.inlineBudget` directly (exposing `loadout.section` for the `<codemode>` system prompt section and deleting the removed `createCodemodeDescription`/`catalogTokens` code), while pinning `session.getAllTools().outputSchema` in the existing real-`AgentSession` test (`tests/tool-ruling-registration.test.ts`), `api()` + `createCodemodeSection` in `tests/pi-host-recipe-discovery.test.ts` and `tests/pi-host-codemode-boundaries.test.ts`, and `nu`'s omitted `Codemode:` line in `tests/pi-host-codemode-descriptions.test.ts`.
@@ -71,3 +71,8 @@ Slices 1 (Locked host moves to Pi 1.9.0) to 5 (Release 0.32.0) are done; 0.32.0 
   1. Fix slice → the next session runs `shape` to add slice 6 (Close review findings are fixed), `fixes` checks 3 and 4: reword the two doc lines, pin each Hashline guideline in `api()`; `slice` builds it, then `close` reruns from step 1 (recommended)
   2. Docs now, pins later → slice 6 fixes the two doc lines alone; the `api()` guideline pins become a follow-up; `close` reruns after it
   3. Accept all three → `close` resumes at step 3, each finding a follow-up bullet, checks 3 and 4 ticked on their passing commands
+- slice 6 (Close review findings are fixed) · 2026-12-10 · open
+  why: `scripts/land` stopped by its remote rule: GitHub GraphQL failed `gh pr create` twice and `gh pr edit 374` once (17:04–17:05Z), though #374 was made and reads work
+  needs: whether to retry the land now or later
+  1. Retry → the next session reruns `scripts/land` with #374's body (`gh pr view 374 --json body -q .body`); it reuses #374 and merges on green CI (recommended)
+  2. Owner lands it → the owner merges #374 by hand; the next session runs `scripts/orient` and acts on its `merged:` line
