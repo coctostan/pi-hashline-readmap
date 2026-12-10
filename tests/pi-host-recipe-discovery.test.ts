@@ -24,6 +24,10 @@ it("retains hidden safety guidelines in the codemode section and describeTool", 
   for (const name of ["ls", "find"]) {
     assert.ok(!report.loadout.section.includes("### `" + name + "`"), name + " is deferred, not listed");
   }
+  // Pi names a listed tool it shows no declaration for on this line, so none is named at all.
+  assert.ok(!report.loadout.section.includes("Tools scripts can call:"), report.loadout.section);
+  // Mode `only` moves the declarations into the section, so the declaration cost counts it.
+  assert.ok(report.loadout.declarationBytes > Buffer.byteLength(report.loadout.section), "section left out of declarationBytes");
   assert.match(report.loadout.section, /fresh LINE:HASH/);
   assert.match(report.loadout.section, /small changes/);
   assert.match(report.loadout.section, /never print base64/);
@@ -54,12 +58,10 @@ it("keeps every contract hint in the codemode section or, for deferred tools, de
   const report = runProgram({ mode: "only", steps: [{
     code: 'text({ find: await describeTool("find"), ls: await describeTool("ls") });',
   }] });
+  assert.equal(report.loadout.inlineBudget, 0);
   const described = jsonOf(report);
   for (const hint of hints.section) assert.ok(report.loadout.section.includes(hint), "Codemode section hint missing: " + hint);
   for (const name of ["find", "ls"] as const) {
     for (const hint of hints[name]) assert.ok(described[name].includes(hint), name + " describeTool hint missing: " + hint);
   }
-  assert.match(report.loadout.section, /fresh LINE:HASH/);
-  assert.match(report.loadout.section, /small changes/);
-  assert.match(report.loadout.section, /never print base64/);
 }, 130_000);

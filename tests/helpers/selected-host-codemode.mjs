@@ -236,7 +236,8 @@ try {
     const active = new Set(toolInfos.filter(tool => tool.exposure !== "deferred").map(tool => tool.name));
     const section = createCodemodeSection(toolInfos, active, program.mode ?? "on", inlineBudget);
     const hidden = new Set(prepared.hiddenDeclarations ?? []);
-    const modelTools = registered.filter(tool => !hidden.has(tool.name));
+    // Deferred tools stay callable from scripts but are not offered to the model until loaded.
+    const modelTools = registered.filter(tool => active.has(tool.name) && !hidden.has(tool.name));
     const declarations = modelTools.map(tool => ({
       name: tool.name,
       description: prepared.descriptions?.[tool.name] ?? tool.description,
