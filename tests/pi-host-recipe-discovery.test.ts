@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "vitest";
 import { jsonOf, recipe, runProgram } from "./helpers/codemode-recipes.js";
+import { NUMERIC_HINTS } from "./helpers/tool-contract-pins.js";
 
 // Mode `only` lists the active direct tools; deferred `ls` and `find` stay unnamed (Pi's createCodemodeSection).
 const SECTION_TOOLS = ["read", "edit", "grep", "ast_search", "write", "bash", "nu"];
@@ -64,4 +65,52 @@ it("keeps every contract hint in the codemode section or, for deferred tools, de
   for (const name of ["find", "ls"] as const) {
     for (const hint of hints[name]) assert.ok(described[name].includes(hint), name + " describeTool hint missing: " + hint);
   }
+}, 130_000);
+
+const HASHLINE_TOOLS = ["read", "edit", "grep", "ast_search", "write", "bash", "nu", "ls", "find"];
+
+it("api() answers every Hashline tool whole, deferred ls and find by name and by query", () => {
+  const report = runProgram({ mode: "only", steps: [{ code: String.raw`
+    const out = {};
+    for (const name of ${JSON.stringify(HASHLINE_TOOLS)}) out[name] = await api(name);
+    out.lsQuery = await api({ query: "list directory entries" });
+    out.findQuery = await api({ query: "find files by glob" });
+    text(JSON.stringify(out));
+  ` }] });
+  const answers = jsonOf(report);
+  for (const name of HASHLINE_TOOLS) {
+    assert.ok(answers[name].includes("tools." + name + "(args: "), name + " missing from api(): " + answers[name]);
+    // Pi marks text it cut short with "…".
+    assert.ok(!answers[name].includes("…"), name + " clipped by api(): " + answers[name]);
+  }
+  for (const [name, param, hint] of NUMERIC_HINTS) {
+    const rendered = param + "?: number | string /* " + hint + " */";
+    assert.ok(answers[name].includes(rendered), name + " api() hint missing: " + rendered);
+  }
+  // Guidelines as their own comment lines, and output field notes, which api() renders without a final period.
+  const lines: Record<string, string[]> = {
+    read: ["// - Project read fields; image() forwards images; never print base64."],
+    edit: ["// - Edit existing files with fresh LINE:HASH."],
+    write: ["// - Use edit, not write, for small changes."],
+    grep: ["// - Check grep completeness and omittedMatches before exhaustive claims."],
+    find: ["path: string /* From the cwd, absolute outside it; pass to read/edit as-is */"],
+    ls: ["name: string /* Entry basename; join to the returned path before read/edit */",
+      "path: string /* Resolved absolute directory; join with entries[].name before read/edit */"],
+  };
+  for (const [name, expected] of Object.entries(lines)) {
+    for (const line of expected) assert.ok(answers[name].includes(line), name + " api() line missing: " + line);
+  }
+  assert.match(answers.lsQuery, /^\/\/ best matches[^\n]*\n(\/\/[^\n]*\n)*tools\.ls\(/);
+  assert.match(answers.findQuery, /^\/\/ best matches[^\n]*\n(\/\/[^\n]*\n)*tools\.find\(/);
+}, 130_000);
+
+it("keeps searchTools and describeTool answering for scripts written against them", () => {
+  const report = runProgram({ mode: "only", steps: [{
+    code: 'text({ search: await searchTools("list directory"), find: await describeTool("find"), unknown: await describeTool("nope") ?? null });',
+  }] });
+  const value = jsonOf(report);
+  assert.equal(value.search[0].name, "ls");
+  assert.match(value.search[0].description, /Join ls result\.path with entries\[\]\.name/);
+  assert.match(value.find, /declare const tools: \{ find\(args/);
+  assert.equal(value.unknown, null);
 }, 130_000);

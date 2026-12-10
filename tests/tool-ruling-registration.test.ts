@@ -55,6 +55,30 @@ describe("tools register as ruled", () => {
     }
   }, 20_000);
 
+  it("exposes each structured tool's outputSchema through getAllTools and none for nu", async () => {
+    const { s, close } = await session();
+    try {
+      const schemas = Object.fromEntries(s.getAllTools().map((tool) => [tool.name, tool.outputSchema]));
+      // The property names of an object schema, or of each object variant of a union.
+      const fields = (schema: unknown): string[] => {
+        const shape = schema as { properties?: object; anyOf?: unknown[] } | undefined;
+        return [...Object.keys(shape?.properties ?? {}), ...(shape?.anyOf ?? []).flatMap(fields)];
+      };
+      // One field each tool's Codemode line names (tests/pi-host-codemode-descriptions.test.ts).
+      const field: Record<string, string> = {
+        read: "continuation", edit: "firstChangedLine", grep: "totalMatches", ast_search: "files",
+        write: "lines", ls: "entries", find: "entries", bash: "exit_code",
+      };
+      for (const [name, key] of Object.entries(field)) {
+        expect(fields(schemas[name]), name).toContain(key);
+      }
+      expect("nu" in schemas).toBe(true);
+      expect(schemas.nu).toBeUndefined();
+    } finally {
+      close();
+    }
+  }, 20_000);
+
   it("leaves no active tool's provider-visible text naming an inactive ls or find", async () => {
     const { s, close } = await session();
     try {
