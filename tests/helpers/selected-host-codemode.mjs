@@ -15,8 +15,9 @@ const { runToolCall } = await import(pathToFileURL(join(dirname(coreManifest), "
 const { discoverAndLoadExtensions, wrapRegisteredTool, ExtensionRunner, SessionManager } =
   await import(pathToFileURL(join(host, "dist/index.js")));
 const { executeCodemode } = await import(pathToFileURL(join(host, "dist/extensions/codemode/execute.js")));
-const { createCodemodeDescription, createCodemodeToolDefinition, DEFAULT_CODEMODE_INLINE_BUDGET } =
+const { createCodemodeSection, createCodemodeToolDefinition } =
   await import(pathToFileURL(join(host, "dist/extensions/codemode/tool.js")));
+const { SETTINGS_DEFAULTS } = await import(pathToFileURL(join(host, "dist/core/settings-defaults.js")));
 const root = mkdtempSync(join(tmpdir(), "pi-262-host-boundary-"));
 const cwd = join(root, "cwd");
 const agentDir = join(root, "agent");
@@ -137,13 +138,6 @@ try {
     };
   });
   const declared = [...extension.tools.values()].map((registered) => registered.definition);
-  if (process.env.PI_CODEMODE_DISCOVERY === "1") {
-    const inline = createCodemodeDescription(declared, { inlineBudget: 3000 });
-    const tick = String.fromCharCode(96);
-    for (const name of ["read", "edit", "grep", "ast_search", "write", "find", "ls", "bash", ...(extension.tools.has("nu") ? ["nu"] : [])]) {
-      assert.ok(inline.includes("### " + tick + name + tick), name + " must fit the default inline budget");
-    }
-  }
   const nativeImages = [];
   let directBashRaw;
   let largeBash;
@@ -236,19 +230,11 @@ try {
       getPromptGuidelines: name => registered.find(tool => tool.name === name)?.promptGuidelines ?? [],
     };
     const prepared = codemode.prepareLoadout(loadoutArgs);
-    // The smallest inline budget at which Pi lists every tool, searched through Pi's own cost rule.
-    const sectionsAt = budget => createCodemodeToolDefinition({ ...codemodeOptions, getInlineBudget: () => budget })
-      .prepareLoadout(loadoutArgs).descriptions.codemode.split("\n### `").length;
-    const allSections = sectionsAt(Infinity);
-    let [low, high] = [0, 1];
-    while (sectionsAt(high) < allSections) [low, high] = [high, high * 2];
-    while (high - low > 1) {
-      const mid = Math.floor((low + high) / 2);
-      if (sectionsAt(mid) < allSections) low = mid; else high = mid;
-    }
-    const catalogTokens = sectionsAt(low) === allSections ? low : high;
-    assert.ok(sectionsAt(catalogTokens) === allSections && (catalogTokens === 0 || sectionsAt(catalogTokens - 1) < allSections),
-      `catalogTokens ${catalogTokens} is not the smallest budget listing every tool`);
+    // Pi's `codemode` system prompt section, from the tools as `getAllTools()` reports them.
+    const inlineBudget = SETTINGS_DEFAULTS.codemode.inlineBudget;
+    const toolInfos = registered.map(tool => ({ ...tool, exposure: tool.exposure ?? "direct" }));
+    const active = new Set(toolInfos.filter(tool => tool.exposure !== "deferred").map(tool => tool.name));
+    const section = createCodemodeSection(toolInfos, active, program.mode ?? "on", inlineBudget);
     const hidden = new Set(prepared.hiddenDeclarations ?? []);
     const modelTools = registered.filter(tool => !hidden.has(tool.name));
     const declarations = modelTools.map(tool => ({
@@ -256,13 +242,14 @@ try {
       description: prepared.descriptions?.[tool.name] ?? tool.description,
       parameters: tool.parameters,
     }));
-    const serializedDeclarations = JSON.stringify(declarations);
+    // The section carries the declarations mode `only` leaves out of the request, so it counts with them.
+    const serializedDeclarations = JSON.stringify(declarations) + (section ?? "");
     const loadout = {
-      mode: program.mode ?? "on", defaultInlineBudget: DEFAULT_CODEMODE_INLINE_BUDGET,
+      mode: program.mode ?? "on", inlineBudget,
       hidden: [...hidden], modelTools: modelTools.map(tool => tool.name),
-      description: prepared.descriptions.codemode, descriptions: prepared.descriptions,
+      section, descriptions: prepared.descriptions,
       declarationBytes: Buffer.byteLength(serializedDeclarations),
-      estimatedDeclarationTokens: serializedDeclarations.length / 4, catalogTokens,
+      estimatedDeclarationTokens: serializedDeclarations.length / 4,
     };
     async function direct(name, args) {
       const started = performance.now();

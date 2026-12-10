@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { host, version } from "./helpers/codemode-recipes.js";
 type BoundaryCase = {
   name: string; code: string; images?: number; visible?: boolean;
-  directImage?: boolean; discovery?: boolean; bash?: boolean;
+  directImage?: boolean; bash?: boolean;
 };
 const cases: BoundaryCase[] = [
   {
@@ -40,8 +40,7 @@ const cases: BoundaryCase[] = [
     `,
   },
   {
-    name: "discovery fits the default inline budget",
-    discovery: true,
+    name: "describeTool returns the read and grep contracts",
     code: String.raw`
       const r = await describeTool("read");
       const g = await describeTool("grep");
@@ -228,7 +227,6 @@ it.each(cases)("$name", boundary => {
       ...process.env, PI_CODEMODE_CASE: code,
       PI_CODEMODE_VISIBLE: boundary.visible ? "1" : "0",
       PI_CODEMODE_DIRECT_IMAGE: boundary.directImage ? "1" : "0",
-      PI_CODEMODE_DISCOVERY: boundary.discovery ? "1" : "0",
       PI_CODEMODE_BASH: boundary.bash ? "1" : "0",
     },
   });

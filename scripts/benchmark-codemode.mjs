@@ -93,7 +93,7 @@ console.log(JSON.stringify({
   methodology: {
     normal: "Real direct tool pipeline under on loadout; independent requests intentionally executed as separate direct calls",
     only: "Same work through tested documentation snippets under real only loadout; two awaited discovery calls",
-    declarations: "UTF-8 JSON bytes of model tool names/descriptions/parameter schemas; excludes system prompt and provider framing",
+    declarations: "UTF-8 JSON bytes of model tool names/descriptions/parameter schemas plus Pi's codemode system prompt section; excludes the rest of the system prompt and provider framing",
     tokens: "Estimated declaration tokens = serialized declaration characters / 4; not provider-tokenizer counts",
     output: "UTF-8 rendered text bytes, including host/notice framing; excludes structured JSON reports and binary images",
     timing: "Milliseconds; each sample starts a fresh host process. No warm-process or warm-VM lane measured.",
