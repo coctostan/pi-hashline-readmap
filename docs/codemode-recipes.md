@@ -20,9 +20,9 @@ For persistent enablement, add codemode to your existing tool selection using th
 
 This example extends inherited defaults. Do not replace an existing custom allowlist with this entire settings object: retain that list and add codemode, or use a project-level additive setting over your user selection. No Hashline recipe changes your global settings.
 
-Codemode normally runs alongside direct tools. Setting `codemode.mode` to `"only"` is opt-in and hides direct tool declarations without bypassing permissions. Await `searchTools()` and `describeTool()` to discover callable tools and their declarations. Tools omitted by the default inline declaration budget remain discoverable.
+Codemode normally runs alongside direct tools. Setting `codemode.mode` to `"only"` is opt-in and hides direct tool declarations without bypassing permissions. The `<codemode>` section of the system prompt names the tools scripts can call; with `codemode.inlineBudget` at its default of 0 it lists no declarations, except those `only` hides. Await `api()` to look up a tool's whole declaration by name, or the best matches for `{ query }`. `searchTools()` and `describeTool()` still answer.
 
-`ls` and `find` are deferred ([ruling 0008](../space/decisions/0008-ls-find-deferred-grep-kept.md)): the model is not given them by default and the codemode description does not list them, but scripts can always call `tools.ls` and `tools.find`, as the recipes below do, and `searchTools()` finds them.
+`ls` and `find` are deferred ([ruling 0008](../space/decisions/0008-ls-find-deferred-grep-kept.md)): the model is not given them by default and the `<codemode>` section does not name them, but scripts can always call `tools.ls` and `tools.find`, as the recipes below do, and `api()` finds them by name or query.
 
 ## Composition rules
 
@@ -194,14 +194,14 @@ text({ ok: results.every(result => result.ok), steps: results.length,
 
 ## Discover hidden tools asynchronously
 
-Await the real discovery APIs. Print a declaration only when needed; do not dump ALL_TOOLS or all tool results. Safety guidelines are part of these descriptions.
+Await `api()` for a tool by name or for `{ query }`. Print a declaration only when needed; do not dump ALL_TOOLS or all tool results. Safety guidelines are part of these declarations.
 
 <!-- recipe:discovery -->
 ~~~js
-const matches = await searchTools("read files images", { limit: 3 });
-const read = await describeTool("read");
-if (!read) throw new Error("Read is not callable in this loadout");
-text({ names: matches.map(tool => tool.name), read });
+const read = await api("read");
+if (!read.includes("tools.read(")) throw new Error("Read is not callable in this loadout");
+const listing = await api({ query: "list directory entries", limit: 3 });
+text({ read, listing });
 ~~~
 <!-- /recipe:discovery -->
 
