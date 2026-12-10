@@ -17,7 +17,7 @@ The extension is developed and tested against Pi 1.9.0 as its one host (ruling 0
 - [ ] 0.32.0 is released: the version is 0.32.0, its `[0.32.0]` CHANGELOG entry names Pi 1.9.0 as the tested host and the codemode `api()` / `<codemode>` doc updates, and the `pi-compatibility` workflow is green on the release commit (verified on GitHub Actions) — verified by `tests/package-version.test.ts`, `tests/package-changelog.test.ts`, and `gh run list --workflow pi-compatibility.yml` on the release commit (ran at shape: `package.json` version `0.31.0`)
 
 ## Now
-Slices 1 (Locked host moves to Pi 1.9.0) to 6 (Close review findings are fixed) are done; 0.32.0 is on npm. Close stopped: check 4 (Codemode docs and executable recipes) failed again after its fix slice 6. Next: `resume` the close stop.
+Slices 1 (Locked host moves to Pi 1.9.0) to 6 (Close review findings are fixed) are done; 0.32.0 is on npm. Next: `shape` adds slice 7 (Codemode docs point at Pi's own), `fixes` check 4: `docs/codemode-recipes.md:23` and `docs/structured-output.md:125` keep Hashline's own facts and link Pi's `docs/codemode.md` for the section and callability rules; check 4 reworded to match.
 
 ## Design
 - **Chosen:** Keep `tests/helpers/selected-host-codemode.mjs` calling Pi 1.9.0's exported `createCodemodeToolDefinition`, `createCodemodeSection`, and `SETTINGS_DEFAULTS.codemode.inlineBudget` directly (exposing `loadout.section` for the `<codemode>` system prompt section and deleting the removed `createCodemodeDescription`/`catalogTokens` code), while pinning `session.getAllTools().outputSchema` in the existing real-`AgentSession` test (`tests/tool-ruling-registration.test.ts`), `api()` + `createCodemodeSection` in `tests/pi-host-recipe-discovery.test.ts` and `tests/pi-host-codemode-boundaries.test.ts`, and `nu`'s omitted `Codemode:` line in `tests/pi-host-codemode-descriptions.test.ts`.
@@ -76,7 +76,7 @@ Slices 1 (Locked host moves to Pi 1.9.0) to 6 (Close review findings are fixed) 
   needs: whether to retry the land now or later
   1. Retry → the next session reruns `scripts/land` with #374's body (`gh pr view 374 --json body -q .body`); it reuses #374 and merges on green CI (recommended)
   2. Owner lands it → the owner merges #374 by hand; the next session runs `scripts/orient` and acts on its `merged:` line
-- close · 2026-12-10 · open
+- close · 2026-12-10 · answered 2026-12-10: 1
   why: check 4 (Codemode docs and executable recipes) failed again after its fix slice 6: the arc-close spec review (openai-codex/gpt-6.2-sol `570cc73bffdf`) found `docs/codemode-recipes.md:23` saying scripts call every declared tool (`codemode` itself is `model-only`) and that `<codemode>` names `codemode`-exposure tools (namespaced ones get a namespace line), and `docs/structured-output.md:125` giving `ls`/`find` a `Codemode:` line through `api()`
   needs: the next fix for check 4, two fixes having failed on one premise: that prose restating Pi's codemode internals is made right by a grep for stale phrases, while no test holds its claims to the host
   1. Say less → `shape` adds slice 7 (Codemode docs point at Pi's own), `fixes` check 4: lines 23 and 125 keep Hashline's own facts (`ls`/`find` deferred and found by `api()`, the 8 structured tools' `Codemode:` lines, each pinned) and link Pi's `docs/codemode.md` for the section and callability rules; check 4 reworded to match (recommended)
