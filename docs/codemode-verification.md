@@ -4,7 +4,7 @@ Automated checks do not hot-reload a running Pi session. Complete `npm test` and
 
 Record the date, git commit, launcher path, actual running Pi version and installation directory. Use `command -v pi` and `pi --version`, then inspect the launcher's selected installation rather than assuming a global npm path. A managed install can be identified from `~/.pi/agent/install/current-version`; verify the selected `package.json` version in that release directory. Record these actual values in the issue's verification artifact.
 
-Run the following through the real codemode tool, not Node or a simulated tool harness. Inspect `describeTool("read")` and `describeTool("grep")` first: the declarations must show `strictSymbol`, `errorMode`, image fields and `completeness`. If absent, stop: the checkout was not freshly loaded.
+Run the following through the real codemode tool, not Node or a simulated tool harness. Inspect `api("read")` and `api("grep")` first: the declarations must show `strictSymbol`, `errorMode`, image fields and `completeness`. If absent, stop: the checkout was not freshly loaded.
 
 ## Original private-read regression
 

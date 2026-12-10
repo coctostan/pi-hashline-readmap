@@ -6,7 +6,7 @@ import { NUMERIC_HINTS } from "./helpers/tool-contract-pins.js";
 // Mode `only` lists the active direct tools; deferred `ls` and `find` stay unnamed (Pi's createCodemodeSection).
 const SECTION_TOOLS = ["read", "edit", "grep", "ast_search", "write", "bash", "nu"];
 
-it("retains hidden safety guidelines in the codemode section and describeTool", () => {
+it("runs the api() discovery recipe and keeps hidden safety guidelines in the codemode section and describeTool", () => {
   const report = runProgram({
     mode: "only",
     steps: [{ code: recipe("discovery") + String.raw`
@@ -33,7 +33,8 @@ it("retains hidden safety guidelines in the codemode section and describeTool", 
   assert.match(report.loadout.section, /small changes/);
   assert.match(report.loadout.section, /never print base64/);
   const value = jsonOf(report);
-  assert.ok(value.names.includes("read"));
+  assert.match(value.read, /tools\.read\(args: /);
+  assert.match(value.listing, /^\/\/ best matches[^\n]*\n(\/\/[^\n]*\n)*tools\.ls\(/);
   assert.match(value.read, /strictSymbol/);
   assert.match(value.read, /mimeType/);
   assert.match(value.read, /never print base64/);
