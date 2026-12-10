@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.32.0] - 2026-12-10
+
+Pi 1.9.0 is now the one tested host. The codemode docs describe tool discovery through Pi 1.9.0's `api()` and its `<codemode>` prompt section.
+
+### Changed
+
+- The extension is developed and tested against exactly one Pi host, Pi 1.9.0, which `package-lock.json` locks; Pi 1.8.0 is no longer tested. Peer ranges stay `"*"` (#369).
+- `docs/codemode-recipes.md`, `docs/codemode-verification.md`, `docs/structured-output.md` and `docs/tool-metadata.md` describe codemode discovery through Pi 1.9.0's `api()` and `<codemode>` prompt section, whose `inlineBudget` defaults to 0; the discovery recipe calls `api("read")` and `api({ query })`, and the claim of a 3000-token inline declaration budget is gone (#371).
+
 ## [0.31.0] - 2026-12-05
 
 Pi 1.8.0 is now the one tested host. Grep's and ast_search's expanded terminal view name a file outside the cwd by its absolute path, as their model-facing text does since 0.30.0.
