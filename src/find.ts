@@ -181,7 +181,7 @@ async function findWithFd(
 
     if (maxDepth !== undefined) args.push("--max-depth", String(maxDepth));
 
-    // As in Pi 1.7.0's find: fd's --full-path matches the absolute path, so a relative path pattern is
+    // As in Pi's find off Windows: fd's --full-path matches the absolute path, so a relative path pattern is
     // prefixed with the glob-escaped search path, and smart case is set from the pattern alone.
     let fdPattern = pattern;
     if (pattern.includes("/")) {
@@ -507,8 +507,9 @@ export function registerFindTool(pi: ExtensionAPI) {
       const showFdHint = !useFd && !_testable.fdHintShown;
       if (showFdHint) _testable.fdHintShown = true;
 
-      // Pi 1.7.0's glob rules: a leading ./ is dropped, a pattern with / matches the path from the
+      // Pi's glob rules off Windows: a leading ./ is dropped, a pattern with / matches the path from the
       // search root (an absolute one as given), and an all-lowercase pattern ignores case.
+      // Unlike Pi, a bare ./ is kept rather than emptied.
       const globPattern = pattern.replace(/^(?:\.\/)+(?=.)/, "");
       const ignoreCase = globPattern === globPattern.toLowerCase();
       const nameOf = (relPath: string) => relPath.slice(relPath.lastIndexOf("/") + 1);
