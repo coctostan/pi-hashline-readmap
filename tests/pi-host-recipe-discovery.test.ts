@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { it } from "vitest";
 import { jsonOf, recipe, runProgram } from "./helpers/codemode-recipes.js";
 
-it("retains hidden safety guidelines within the default declaration budget", () => {
+// Mode `only` lists the active direct tools; deferred `ls` and `find` stay unnamed (Pi's createCodemodeSection).
+const SECTION_TOOLS = ["read", "edit", "grep", "ast_search", "write", "bash", "nu"];
+
+it("retains hidden safety guidelines in the codemode section and describeTool", () => {
   const report = runProgram({
     mode: "only",
     steps: [{ code: recipe("discovery") + String.raw`
@@ -14,13 +17,20 @@ it("retains hidden safety guidelines within the default declaration budget", () 
       if (!entry.description.includes("never print base64")) throw new Error("ALL_TOOLS lost image safety");
     ` }],
   });
-  assert.equal(report.loadout.defaultInlineBudget, 3000);
-  for (const name of ["read", "edit", "grep", "ast_search", "write", "ls", "find", "bash"]) {
-    assert.ok(report.loadout.description.includes("### " + String.fromCharCode(96) + name + String.fromCharCode(96)), `${name} omitted from default budget: catalog needs ${report.loadout.catalogTokens} estimated tokens of ${report.loadout.defaultInlineBudget}`);
+  assert.equal(report.loadout.inlineBudget, 0);
+  for (const name of SECTION_TOOLS) {
+    assert.ok(report.loadout.section.includes("### `" + name + "`"), name + " omitted from the codemode section");
   }
-  assert.match(report.loadout.description, /fresh LINE:HASH/);
-  assert.match(report.loadout.description, /small changes/);
-  assert.match(report.loadout.description, /never print base64/);
+  for (const name of ["ls", "find"]) {
+    assert.ok(!report.loadout.section.includes("### `" + name + "`"), name + " is deferred, not listed");
+  }
+  // Pi names a listed tool it shows no declaration for on this line, so none is named at all.
+  assert.ok(!report.loadout.section.includes("Tools scripts can call:"), report.loadout.section);
+  // Mode `only` moves the declarations into the section, so the declaration cost counts it.
+  assert.ok(report.loadout.declarationBytes > Buffer.byteLength(report.loadout.section), "section left out of declarationBytes");
+  assert.match(report.loadout.section, /fresh LINE:HASH/);
+  assert.match(report.loadout.section, /small changes/);
+  assert.match(report.loadout.section, /never print base64/);
   const value = jsonOf(report);
   assert.ok(value.names.includes("read"));
   assert.match(value.read, /strictSymbol/);
@@ -29,25 +39,29 @@ it("retains hidden safety guidelines within the default declaration budget", () 
 }, 130_000);
 
 
-it("keeps all nine tool sections and contract hints within the default budget", () => {
-  const report = runProgram({ mode: "only", steps: [{ code: 'text("catalog checked");' }] });
-  assert.equal(report.loadout.defaultInlineBudget, 3000);
-  const catalog = report.loadout.description;
-  for (const name of ["read", "edit", "grep", "ast_search", "write", "ls", "find", "bash", "nu"]) {
-    assert.ok(catalog.includes("### `" + name + "`"), `${name} omitted from default budget: catalog needs ${report.loadout.catalogTokens} estimated tokens of ${report.loadout.defaultInlineBudget}`);
+it("keeps every contract hint in the codemode section or, for deferred tools, describeTool", () => {
+  const hints = {
+    section: [
+      "Positive 1-indexed int or base-10 string; symbol wins",
+      "Positive int or obvious base-10 numeric string",
+      "0-based char offset into one line; needs offset",
+      "Chars per line; default 500, max 10000",
+      "Non-negative int or obvious base-10 numeric string",
+      "Non-negative int/base-10 string; requires scope: symbol",
+    ],
+    find: ["From the cwd, absolute outside it; pass to read/edit as-is."],
+    ls: [
+      "Entry basename; join to the returned path before read/edit.",
+      "Resolved absolute directory; join with entries[].name before read/edit.",
+    ],
+  };
+  const report = runProgram({ mode: "only", steps: [{
+    code: 'text({ find: await describeTool("find"), ls: await describeTool("ls") });',
+  }] });
+  assert.equal(report.loadout.inlineBudget, 0);
+  const described = jsonOf(report);
+  for (const hint of hints.section) assert.ok(report.loadout.section.includes(hint), "Codemode section hint missing: " + hint);
+  for (const name of ["find", "ls"] as const) {
+    for (const hint of hints[name]) assert.ok(described[name].includes(hint), name + " describeTool hint missing: " + hint);
   }
-  for (const hint of [
-    "Positive 1-indexed int or base-10 string; symbol wins",
-    "Positive int or obvious base-10 numeric string",
-    "0-based char offset into one line; needs offset",
-    "Chars per line; default 500, max 10000",
-    "Non-negative int or obvious base-10 numeric string",
-    "Non-negative int/base-10 string; requires scope: symbol",
-    "From the cwd, absolute outside it; pass to read/edit as-is.",
-    "Entry basename; join to the returned path before read/edit.",
-    "Resolved absolute directory; join with entries[].name before read/edit.",
-  ]) assert.ok(catalog.includes(hint), "Required inline contract hint missing: " + hint);
-  assert.match(catalog, /fresh LINE:HASH/);
-  assert.match(catalog, /small changes/);
-  assert.match(catalog, /never print base64/);
 }, 130_000);
