@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "vitest";
 import { jsonOf, recipe, runProgram } from "./helpers/codemode-recipes.js";
+import { NUMERIC_HINTS } from "./helpers/tool-contract-pins.js";
 
 // Mode `only` lists the active direct tools; deferred `ls` and `find` stay unnamed (Pi's createCodemodeSection).
 const SECTION_TOOLS = ["read", "edit", "grep", "ast_search", "write", "bash", "nu"];
@@ -82,19 +83,22 @@ it("api() answers every Hashline tool whole, deferred ls and find by name and by
     // Pi marks text it cut short with "…".
     assert.ok(!answers[name].includes("…"), name + " clipped by api(): " + answers[name]);
   }
-  const hints: Record<string, string[]> = {
-    read: ["Positive 1-indexed int or base-10 string; symbol wins", "0-based char offset into one line; needs offset",
-      "Chars per line; default 500, max 10000", "never print base64"],
-    edit: ["fresh LINE:HASH"],
-    write: ["small changes"],
-    grep: ["Non-negative int/base-10 string; requires scope: symbol", "omittedMatches"],
-    // api() drops a field note's final period.
-    find: ["From the cwd, absolute outside it; pass to read/edit as-is */"],
-    ls: ["Entry basename; join to the returned path before read/edit */",
-      "Resolved absolute directory; join with entries[].name before read/edit */"],
+  for (const [name, param, hint] of NUMERIC_HINTS) {
+    const rendered = param + "?: number | string /* " + hint + " */";
+    assert.ok(answers[name].includes(rendered), name + " api() hint missing: " + rendered);
+  }
+  // Guidelines as their own comment lines, and output field notes, which api() renders without a final period.
+  const lines: Record<string, string[]> = {
+    read: ["// - Project read fields; image() forwards images; never print base64."],
+    edit: ["// - Edit existing files with fresh LINE:HASH."],
+    write: ["// - Use edit, not write, for small changes."],
+    grep: ["// - Check grep completeness and omittedMatches before exhaustive claims."],
+    find: ["path: string /* From the cwd, absolute outside it; pass to read/edit as-is */"],
+    ls: ["name: string /* Entry basename; join to the returned path before read/edit */",
+      "path: string /* Resolved absolute directory; join with entries[].name before read/edit */"],
   };
-  for (const [name, expected] of Object.entries(hints)) {
-    for (const hint of expected) assert.ok(answers[name].includes(hint), name + " api() hint missing: " + hint);
+  for (const [name, expected] of Object.entries(lines)) {
+    for (const line of expected) assert.ok(answers[name].includes(line), name + " api() line missing: " + line);
   }
   assert.match(answers.lsQuery, /^\/\/ best matches[^\n]*\n(\/\/[^\n]*\n)*tools\.ls\(/);
   assert.match(answers.findQuery, /^\/\/ best matches[^\n]*\n(\/\/[^\n]*\n)*tools\.find\(/);
