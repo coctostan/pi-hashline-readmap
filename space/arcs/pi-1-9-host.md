@@ -17,7 +17,7 @@ The extension is developed and tested against Pi 1.9.0 as its one host (ruling 0
 - [ ] 0.32.0 is released: the version is 0.32.0, its `[0.32.0]` CHANGELOG entry names Pi 1.9.0 as the tested host and the codemode `api()` / `<codemode>` doc updates, and the `pi-compatibility` workflow is green on the release commit (verified on GitHub Actions) — verified by `tests/package-version.test.ts`, `tests/package-changelog.test.ts`, and `gh run list --workflow pi-compatibility.yml` on the release commit (ran at shape: `package.json` version `0.31.0`)
 
 ## Now
-Slices 1 (Locked host moves to Pi 1.9.0) to 7 (Codemode docs point at Pi's own) are done; 0.32.0 is on npm. Next: `close` from step 1, by `close` in a fresh session.
+Close stopped (third run, 2026-12-11): check 4 (Codemode docs and executable recipes) failed again after fix slices 6 and 7; the owner picks the next step in `## Stops`.
 
 ## Design
 - **Chosen:** Keep `tests/helpers/selected-host-codemode.mjs` calling Pi 1.9.0's exported `createCodemodeToolDefinition`, `createCodemodeSection`, and `SETTINGS_DEFAULTS.codemode.inlineBudget` directly (exposing `loadout.section` for the `<codemode>` system prompt section and deleting the removed `createCodemodeDescription`/`catalogTokens` code), while pinning `session.getAllTools().outputSchema` in the existing real-`AgentSession` test (`tests/tool-ruling-registration.test.ts`), `api()` + `createCodemodeSection` in `tests/pi-host-recipe-discovery.test.ts` and `tests/pi-host-codemode-boundaries.test.ts`, and `nu`'s omitted `Codemode:` line in `tests/pi-host-codemode-descriptions.test.ts`.
@@ -84,3 +84,9 @@ Slices 1 (Locked host moves to Pi 1.9.0) to 7 (Codemode docs point at Pi's own) 
   1. Say less → `shape` adds slice 7 (Codemode docs point at Pi's own), `fixes` check 4: lines 23 and 125 keep Hashline's own facts (`ls`/`find` deferred and found by `api()`, the 8 structured tools' `Codemode:` lines, each pinned) and link Pi's `docs/codemode.md` for the section and callability rules; check 4 reworded to match (recommended)
   2. Pin the prose → `shape` adds slice 7 with a host test asserting each claim lines 23 and 125 make, against `createCodemodeSection` and `getCallableTools` on the selected host, then rewords them
   3. Accept → `close` resumes at step 3, both findings follow-ups, check 4 ticked on its passing commands
+- close · 2026-12-11 · open
+  why: check 4 (Codemode docs and executable recipes) failed again after fix slice 7: the arc-close spec review (openai-codex/gpt-6.2-sol `83b97d65c27a`) found, medium, that neither doc states Pi 1.9.0's `inlineBudget` default of 0, which check 4's opening words ask for, since slice 7 sent `codemode.inlineBudget` to Pi's guide
+  needs: whether check 4 is met by slice 7's owner-approved "say less", or the docs state the default
+  1. Met by the reshape → `close` resumes at step 3, check 4 ticked on its passing commands, the zero default Pi's (linked guide, `tests/pi-host-recipe-discovery.test.ts:22` and `:64` pin it, CHANGELOG 0.32.0 states it), the finding in close's report (recommended)
+  2. State the default → `shape` adds slice 8 (Docs state the zero inline budget), `fixes` check 4: `docs/codemode-recipes.md:23` names `codemode.inlineBudget`'s default 0 on Pi 1.9.0 beside the test that pins it; then `close` reruns from step 1
+  3. Rewrite check 4 → `shape` rewords check 4 as one clause, its opening words no longer asking the docs for Pi's own rules; then `close` reruns from step 1
