@@ -83,11 +83,16 @@ function fileId(absolutePath: string): string | undefined {
 	}
 }
 
+/** The key each decomposed path had while its file existed, for when the file is gone. */
+const decomposedKeys = new Map<string, string>();
+
 /** `absolutePath` as a key: macOS file systems take a name composed (NFC) and decomposed (NFD) as one file; a mount may not. */
 export function fileKey(absolutePath: string): string {
 	const composed = absolutePath.normalize("NFC");
 	if (process.platform !== "darwin" || composed === absolutePath) return absolutePath;
-	return fileId(composed) === fileId(absolutePath) ? composed : absolutePath;
+	const id = fileId(absolutePath);
+	if (id !== undefined) decomposedKeys.set(absolutePath, id === fileId(composed) ? composed : absolutePath);
+	return decomposedKeys.get(absolutePath) ?? composed;
 }
 
 /** Whether two paths reach one existing file: through links, or by any spelling the file system takes. */

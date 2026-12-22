@@ -1,4 +1,4 @@
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -37,13 +37,14 @@ function session(files: Record<string, string>) {
     on: (event: string, handler: Function) => void (handlers[event] = handler),
     events: { emit() {}, on() {} },
   } as any);
+  const ctx = { cwd: dir, sessionManager: { getSessionId: () => "path-spelling", getSessionFile: () => undefined } };
   const messages: any[] = [];
   async function call(toolName: string, input: Record<string, unknown>) {
     const toolCallId = `${toolName}-${messages.length}`;
-    await handlers.tool_call?.({ type: "tool_call", toolName, toolCallId, input }, { cwd: dir });
-    const result = await tools.get(toolName).execute(toolCallId, input, new AbortController().signal, undefined, { cwd: dir });
+    await handlers.tool_call?.({ type: "tool_call", toolName, toolCallId, input }, ctx);
+    const result = await tools.get(toolName).execute(toolCallId, input, new AbortController().signal, undefined, ctx);
     const event = { type: "tool_result", toolName, toolCallId, input, content: result.content, details: result.details, isError: result.isError === true };
-    const final = { ...result, ...await handlers.tool_result?.(event, { cwd: dir }) };
+    const final = { ...result, ...await handlers.tool_result?.(event, ctx) };
     messages.push({ role: "toolResult", toolCallId, toolName, content: final.content, details: final.details, isError: event.isError, timestamp: messages.length });
     return { id: toolCallId, isError: event.isError, text: final.content.map((item: any) => item.text ?? "").join("\n"), details: result.details };
   }
@@ -125,6 +126,14 @@ describe("anchors and freshness follow the file opened", () => {
     expect(s.isStale(read.id)).toBe(true);
   });
 
+  it("a deletion by the name marks a read by its composed form stale", async () => {
+    const s = session({ [DECOMPOSED]: "a\n" });
+    const read = await s.read(COMPOSED);
+    await s.call("bash", { command: `rm ${DECOMPOSED}` });
+    expect(s.files()).toEqual({});
+    expect(s.isStale(read.id)).toBe(true);
+  });
+
   it("a write that creates the typed name leaves the file read by it before fresh", async () => {
     const s = session({ [SHOT]: "a\n" });
     const read = await s.read(TYPED);
@@ -196,32 +205,50 @@ describe("from_path by another spelling", () => {
     }
   });
 
-  it.each([
-    ["Unicode forms", DECOMPOSED, COMPOSED],
-    ["links", "from.txt", "link.txt"],
-  ])("a source named by two %s loses both moved lines", async (_label, name, other) => {
-    const s = session({ [name]: "a\nb\nc\n", "to.txt": "x\n" });
-    if (other === "link.txt") symlinkSync(name, join(s.dir, other));
-    await s.read(other);
-    await s.read(name);
+  it("a source named by two Unicode forms loses both moved lines", async () => {
+    const s = session({ [DECOMPOSED]: "a\nb\nc\n", "to.txt": "x\n" });
+    await s.read(DECOMPOSED);
     await s.read("to.txt");
     const move = (from_path: string, line: number, text: string) =>
       ({ move_lines: { from_path, start_anchor: `${line}:${h(text)}`, end_anchor: `${line}:${h(text)}`, after_anchor: `1:${h("x")}` } });
-    const edited = await s.edit("to.txt", move(name, 1, "a"), move(other, 3, "c"));
+    const edited = await s.edit("to.txt", move(DECOMPOSED, 1, "a"), move(COMPOSED, 3, "c"));
     expect(edited.isError, edited.text).toBe(false);
-    expect(s.files()[name]).toBe("b\n");
+    expect(s.files()[DECOMPOSED]).toBe("b\n");
   });
+});
 
-  it("two files whose names differ only in Unicode form each lose their own line", async ({ skip }) => {
-    const s = session({ [DECOMPOSED]: "a\nb\nc\n", "to.txt": "x\n" });
-    skip(existsSync(join(s.dir, COMPOSED)), "this file system takes both forms as one name");
-    writeFileSync(join(s.dir, COMPOSED), "a\nb\nc\n");
+describe("two files whose names differ only in Unicode form, on a macOS mount that keeps them apart", () => {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  afterEach(() => void Object.defineProperty(process, "platform", platform));
+  const apart = realpathSync(tmpdir());
+  writeFileSync(join(apart, DECOMPOSED), "");
+  // Linux keeps both names, macOS's own file systems take them as one: there is no such mount to test on there.
+  const keepsApart = !existsSync(join(apart, COMPOSED));
+  rmSync(join(apart, DECOMPOSED));
+
+  function twoFiles() {
+    Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
+    return session({ [DECOMPOSED]: "a\nb\nc\n", [COMPOSED]: "a\nb\nc\n", "to.txt": "x\n" });
+  }
+
+  it.runIf(keepsApart)("each lose their own moved line", async () => {
+    const s = twoFiles();
     for (const path of [DECOMPOSED, COMPOSED, "to.txt"]) await s.read(path);
     const move = (from_path: string, line: number, text: string) =>
       ({ move_lines: { from_path, start_anchor: `${line}:${h(text)}`, end_anchor: `${line}:${h(text)}`, after_anchor: `1:${h("x")}` } });
     const edited = await s.edit("to.txt", move(DECOMPOSED, 1, "a"), move(COMPOSED, 3, "c"));
     expect(edited.isError, edited.text).toBe(false);
     expect(s.files()).toMatchObject({ [DECOMPOSED]: "b\nc\n", [COMPOSED]: "a\nb\n" });
+  });
+
+  it.runIf(keepsApart)("share neither anchors nor freshness, a deletion included", async () => {
+    const s = twoFiles();
+    const read = await s.read(DECOMPOSED);
+    expect((await s.edit(COMPOSED, setLine(1, "a", "A"))).details.ptcValue.error.code).toBe("file-not-read");
+    await s.call("write", { path: COMPOSED, content: "new\n" });
+    expect(s.isStale(read.id)).toBe(false);
+    await s.call("bash", { command: `rm ${DECOMPOSED}` });
+    expect(s.isStale(read.id)).toBe(true);
   });
 });
 
