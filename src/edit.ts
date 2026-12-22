@@ -488,6 +488,15 @@ function crossFilePath(edit: HashlineEditItem): string | undefined {
 	return fromPath || undefined;
 }
 
+/** A `from_path` naming the edited file is a copy or move within it: dropped, so its anchors are checked as that file's. */
+function dropOwnFromPath(edit: HashlineEditItem, absolutePath: string, cwd: string): HashlineEditItem {
+	const fromPath = crossFilePath(edit);
+	if (fromPath === undefined || resolveToCwd(fromPath, cwd) !== absolutePath) return edit;
+	if ("copy_lines" in edit) return { copy_lines: { ...edit.copy_lines, from_path: undefined } };
+	if ("move_lines" in edit) return { move_lines: { ...edit.move_lines, from_path: undefined } };
+	return edit;
+}
+
 interface SourceRemoval {
 	absolutePath: string;
 	displayPath: string;
@@ -505,7 +514,6 @@ interface SourceRemoval {
  */
 async function planSourceRemovals(input: {
 	anchorEdits: HashlineEditItem[];
-	absolutePath: string;
 	cwd: string;
 	options: EditToolOptions;
 	signal?: AbortSignal;
@@ -516,7 +524,6 @@ async function planSourceRemovals(input: {
 		const fromPath = crossFilePath(edit);
 		if (fromPath === undefined) continue;
 		const sourcePath = resolveToCwd(fromPath, input.cwd);
-		if (sourcePath === input.absolutePath) continue;
 		const entry = bySource.get(sourcePath) ?? { displayPath: fromPath, edits: [], ranges: [] };
 		entry.edits.push({ replace_lines: { start_anchor: edit.move_lines.start_anchor, end_anchor: edit.move_lines.end_anchor, new_text: "" } });
 		entry.ranges.push(`${edit.move_lines.start_anchor}..${edit.move_lines.end_anchor}`);
@@ -560,7 +567,6 @@ async function commitSourceRemovals(removals: SourceRemoval[], options: EditTool
 /** Read the other files `copy_lines.from_path` names, LF-normalized, keyed by the given string. */
 async function loadCopySources(
 	anchorEdits: HashlineEditItem[],
-	absolutePath: string,
 	cwd: string,
 	signal?: AbortSignal,
 	physical = false,
@@ -568,11 +574,8 @@ async function loadCopySources(
 	const sources = new Map<string, string>();
 	for (const edit of anchorEdits) {
 		const fromPath = crossFilePath(edit);
-		if (fromPath === undefined) continue;
-		if (!fromPath || sources.has(fromPath)) continue;
-		const sourcePath = resolveToCwd(fromPath, cwd);
-		if (sourcePath === absolutePath) continue;
-		const loaded = await loadEditSource({ absolutePath: sourcePath, displayPath: fromPath, signal });
+		if (fromPath === undefined || sources.has(fromPath)) continue;
+		const loaded = await loadEditSource({ absolutePath: resolveToCwd(fromPath, cwd), displayPath: fromPath, signal });
 		if (isEditErrorResult(loaded)) return loaded;
 		sources.set(fromPath, physical ? loaded.originalContent : loaded.originalNormalized);
 	}
@@ -587,23 +590,15 @@ async function applyAnchorEdits(input: {
 	signal?: AbortSignal;
 	preserveLineEndings?: boolean;
 }): Promise<EditPhaseResult<AnchorEditResult>> {
-	const sources = await loadCopySources(input.anchorEdits, input.absolutePath, input.cwd, input.signal, input.preserveLineEndings);
+	const sources = await loadCopySources(input.anchorEdits, input.cwd, input.signal, input.preserveLineEndings);
 	if (isEditErrorResult(sources)) return sources;
-	// A from_path naming the edited file itself is a copy or move within the file.
-	const anchorEdits = input.anchorEdits.map((edit) => {
-		const fromPath = crossFilePath(edit);
-		if (fromPath === undefined || sources.has(fromPath)) return edit;
-		if ("copy_lines" in edit) return { copy_lines: { ...edit.copy_lines, from_path: undefined } };
-		if ("move_lines" in edit) return { move_lines: { ...edit.move_lines, from_path: undefined } };
-		return edit;
-	});
 	try {
 		const physical = input.preserveLineEndings ? new PhysicalLineBuffer(input.content) : undefined;
 		// Original snapshots supply copied internal boundaries even after earlier target splices.
 		const original = physical ? new PhysicalLineBuffer(input.content) : undefined;
 		const sourceBuffers = new Map([...sources].map(([path, text]) => [path, new PhysicalLineBuffer(text)]));
 		const logicalSources = input.preserveLineEndings ? new Map([...sources].map(([path, text]) => [path, normalizeToLF(text)])) : sources;
-		const applied = applyHashlineEdits(input.preserveLineEndings ? normalizeToLF(input.content) : input.content, anchorEdits, input.signal, {
+		const applied = applyHashlineEdits(input.preserveLineEndings ? normalizeToLF(input.content) : input.content, input.anchorEdits, input.signal, {
 			sources: logicalSources,
 			onSplice: physical ? (index, count, lines, copy) => {
 				const source = copy ? copy.fromPath ? sourceBuffers.get(copy.fromPath) : original : undefined;
@@ -1225,7 +1220,8 @@ export function registerEditTool(pi: ExtensionAPI, options: EditToolOptions = {}
 					const notRead = requireReadForAnchors(options, absolutePath, path, requestedAnchorEdits.length + replaceSymbolEdits.length > 0);
 					if (notRead) return notRead;
 					const { bom, originalEnding, originalNormalized, originalContent } = loaded;
-					const shifted = remapShiftedAnchors({ served: options.served, path: absolutePath, currentLines: originalNormalized.split("\n"), edits: requestedAnchorEdits });
+					const ownedAnchorEdits = requestedAnchorEdits.map((edit) => dropOwnFromPath(edit, absolutePath, ctx.cwd));
+					const shifted = remapShiftedAnchors({ served: options.served, path: absolutePath, currentLines: originalNormalized.split("\n"), edits: ownedAnchorEdits });
 					if (!shifted.ok) return recordErrorFeedback(options, absolutePath, buildEditError(absolutePath, "hash-mismatch", shifted.message, undefined, { updatedAnchors: shifted.rows }));
 					const anchorEdits = shifted.edits;
 					const preserveLineEndings = true;
@@ -1281,7 +1277,7 @@ export function registerEditTool(pi: ExtensionAPI, options: EditToolOptions = {}
 					const staleError = rejectStaleOverwrites(options.served, absolutePath, originalNormalized, normalizedResult, originalContent, result);
 					if (staleError) options.onFileAnchored?.(absolutePath);
 					if (staleError) return staleError;
-					const sourceRemovals = await planSourceRemovals({ anchorEdits, absolutePath, cwd: ctx.cwd, options, signal });
+					const sourceRemovals = await planSourceRemovals({ anchorEdits, cwd: ctx.cwd, options, signal });
 					if (isEditErrorResult(sourceRemovals)) return sourceRemovals;
 
 					throwIfAborted(signal);
