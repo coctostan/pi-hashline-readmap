@@ -279,6 +279,20 @@ describe("a name no file has as written finds the file the selected Pi host's ow
     expect(textOf(await runOurs("grep", { path, pattern: "opened" }, cwd))).toMatch(/>>1:[0-9a-f]{3}\|.*"narrow-folder"/);
   });
 
+  // Each name again as a folder, holding a file that says which folder it is.
+  const IN_FOLDERS = Object.fromEntries(Object.keys(SPELLED).filter((name) => !name.includes("/")).map((name) => [`${name}/in.ts`, `// ${name}\n`]));
+
+  it.each(inputs)("ls and find take the folder %j", async (_label, name, pathIn) => {
+    const cwd = tree(IN_FOLDERS);
+    writeFileSync(join(cwd, name, "found.ts"), "");
+    const path = pathIn(cwd);
+    expect(textOf(await runPi("Ls", { path }, cwd)).split("\n")).toContain("found.ts");
+    expect((await runOurs("ls", { path }, cwd)).details.ptcValue.entries.map((item: any) => item.name)).toEqual(["found.ts", "in.ts"]);
+    expect(await folderPiFinds(path, cwd)).toHaveLength(1);
+    expect(existsSync(join((await folderPiFinds(path, cwd))[0], "found.ts"))).toBe(true);
+    expect((await runOurs("find", { path, pattern: "found.ts" }, cwd)).details.ptcValue.totalEntries).toBe(1);
+  });
+
   it("a dangling link named as written wins over another spelling", async () => {
     const cwd = tree(SPELLED);
     symlinkSync(join(cwd, "gone"), join(cwd, "Shot 1.02 PM.txt"));

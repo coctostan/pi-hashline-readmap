@@ -793,7 +793,7 @@ if (p.scope === "symbol" && !summary) {
 				passthroughLines,
 				rehydrate: buildGrepRehydrateDescriptor({
 					pattern: p.pattern,
-					path: p.path,
+					path: p.path && spelling,
 					glob: p.glob,
 					literal: p.literal,
 					ignoreCase: p.ignoreCase,

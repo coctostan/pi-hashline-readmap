@@ -560,7 +560,7 @@ export function registerReadTool(pi: ExtensionAPI, options: ReadToolOptions = {}
 					charLimit: charWindow.charLimit,
 					warnings: fileWarnings,
 					rehydrate: buildReadRehydrateDescriptor({
-						path: p.path,
+						path: rawPath,
 						offset: p.offset,
 						charOffset: charWindow.charOffset,
 						...(charWindow.charLimitSupplied ? { charLimit: charWindow.charLimit } : {}),
@@ -817,7 +817,7 @@ export function registerReadTool(pi: ExtensionAPI, options: ReadToolOptions = {}
 					},
 					...(bundleMetadata ? { bundle: bundleMetadata } : {}),
 					rehydrate: buildReadRehydrateDescriptor({
-						path: p.path,
+						path: rawPath,
 						offset: p.offset,
 						limit: p.limit,
 						symbol: p.symbol,

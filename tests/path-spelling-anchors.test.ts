@@ -8,6 +8,7 @@ import init from "../index.js";
 import { computeLineHash, ensureHashInit } from "../src/hashline.js";
 import { buildPendingEditPreviewData, buildPendingWritePreviewData } from "../src/pending-diff-preview.js";
 import { ServedLines } from "../src/served-lines.js";
+import { isSgAvailable } from "../src/sg.js";
 
 beforeAll(async () => {
   await ensureHashInit();
@@ -165,6 +166,17 @@ it("read names the folder found when the path is one", async () => {
   const read = await s.read("Dir 1 PM.d");
   expect(read.details.ptcValue.error.code).toBe("path-is-directory");
   expect(read.text).toContain("Dir 1\u202FPM.d");
+});
+
+it("a result's recovery call names the file found, even once the typed name exists", async () => {
+  const s = session({ [SHOT]: "const a = 1;\n" });
+  const calls = [["read", {}], ["read", { offset: 1, charOffset: 0 }], ["grep", { pattern: "const" }], ["ast_search", { pattern: "const a = $A", lang: "ts" }]] as const;
+  for (const [tool, args] of calls) {
+    if (tool === "ast_search" && !isSgAvailable()) continue;
+    const result = await s.call(tool, { path: TYPED, ...args });
+    expect(result.isError, result.text).toBe(false);
+    expect(result.details.contextHygiene.rehydrate.input.path, tool).toBe(SHOT);
+  }
 });
 
 describe("from_path by another spelling", () => {

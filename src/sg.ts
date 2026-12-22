@@ -225,17 +225,16 @@ export function registerSgTool(pi: ExtensionAPI, options: SgToolOptions = {}) {
       }
       const p: NormalizedSgParams = { ...rawParams, limit: limit.value };
       const effectiveLimit = typeof p.limit === "number" ? p.limit : AST_SEARCH_DEFAULT_LIMIT;
+      const { spelling, absolutePath: searchPath } = findPath(p.path ?? ".", ctx.cwd);
       const rehydrate = buildAstSearchRehydrateDescriptor({
         pattern: p.pattern,
         lang: p.lang,
-        path: p.path,
+        path: p.path && spelling,
         limit: typeof p.limit === "number" ? p.limit : undefined,
       });
       // One argv element: clap would parse a separate value that starts with `-`
       // (e.g. `--$A`, `-$A`, `--help`) as a flag (#272).
       const args = ["run", "--json", `--pattern=${p.pattern}`];
-
-      const { absolutePath: searchPath } = findPath(p.path ?? ".", ctx.cwd);
 
       try {
         await fsStat(searchPath);
