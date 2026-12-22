@@ -153,6 +153,17 @@ describe("a path is used as written where Pi has no counterpart", () => {
     }
   });
 
+  it.each(["　edge.txt", "edge.txt　", " edge.txt"])("edit's move_lines takes its lines from '%s', not from edge.txt", async (from_path) => {
+    const cwd = tree();
+    for (const name of [from_path, "edge.txt"]) writeFileSync(join(cwd, name), "same line\n");
+    // Both sources are read, so neither freshness nor the hash can tell a wrong one apart.
+    for (const path of [from_path, "edge.txt"]) await runOurs("read", { path }, cwd);
+    const anchorOf = async (path: string) => textOf(await runOurs("read", { path }, cwd)).match(/1:[0-9a-f]{3}/)![0];
+    const source = await anchorOf(from_path);
+    const after_anchor = await anchorOf("both x.txt");
+    await runOurs("edit", { path: "both x.txt", edits: [{ move_lines: { from_path, start_anchor: source, end_anchor: source, after_anchor } }] }, cwd);
+    expect(filesIn(cwd)).toEqual({ ...FILES, "both x.txt": FILES["both x.txt"] + "same line\n", [from_path]: "", "edge.txt": "same line\n" });
+  });
   it("the pending previews show the file an @ path names", async () => {
     const cwd = tree();
     const filePath = join(cwd, "@types/global.d.ts");

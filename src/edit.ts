@@ -482,10 +482,10 @@ function applyResolvedReplaceSymbols(
 
 type AnchorEditResult = ReturnType<typeof applyHashlineEdits>;
 
-/** The `from_path` of a copy or move, trimmed; undefined when the edit reads only the edited file. */
+/** The `from_path` of a copy or move, as written; undefined when the edit reads only the edited file. */
 function crossFilePath(edit: HashlineEditItem): string | undefined {
 	const fromPath = "copy_lines" in edit ? edit.copy_lines.from_path : "move_lines" in edit ? edit.move_lines.from_path : undefined;
-	return fromPath?.trim() || undefined;
+	return fromPath || undefined;
 }
 
 interface SourceRemoval {

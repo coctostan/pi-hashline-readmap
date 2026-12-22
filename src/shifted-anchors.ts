@@ -84,8 +84,8 @@ export function remapShiftedAnchors(input: {
 /** Start/end anchors of a range edit on the edited file. */
 function rangeAnchors(edit: HashlineEditItem): [string, string] | undefined {
 	if ("replace_lines" in edit) return [edit.replace_lines.start_anchor, edit.replace_lines.end_anchor];
-	if ("copy_lines" in edit && !edit.copy_lines.from_path?.trim()) return [edit.copy_lines.start_anchor, edit.copy_lines.end_anchor];
-	if ("move_lines" in edit && !edit.move_lines.from_path?.trim()) return [edit.move_lines.start_anchor, edit.move_lines.end_anchor];
+	if ("copy_lines" in edit && !edit.copy_lines.from_path) return [edit.copy_lines.start_anchor, edit.copy_lines.end_anchor];
+	if ("move_lines" in edit && !edit.move_lines.from_path) return [edit.move_lines.start_anchor, edit.move_lines.end_anchor];
 	return undefined;
 }
 
@@ -143,7 +143,7 @@ function remapEditAnchors(edit: HashlineEditItem, map: (anchor: string) => strin
 	}
 	if ("insert_after" in edit) return { insert_after: { ...edit.insert_after, anchor: map(edit.insert_after.anchor) } };
 	if ("copy_lines" in edit) {
-		const local = !edit.copy_lines.from_path?.trim();
+		const local = !edit.copy_lines.from_path;
 		return {
 			copy_lines: {
 				...edit.copy_lines,
@@ -153,7 +153,7 @@ function remapEditAnchors(edit: HashlineEditItem, map: (anchor: string) => strin
 		};
 	}
 	if ("move_lines" in edit) {
-		const local = !edit.move_lines.from_path?.trim();
+		const local = !edit.move_lines.from_path;
 		return {
 			move_lines: {
 				...edit.move_lines,
