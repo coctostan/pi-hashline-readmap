@@ -73,11 +73,6 @@ export function findPath(filePath: string, cwd: string): { spelling: string; abs
 	return { spelling: filePath, absolutePath: resolveToCwd(filePath, cwd) };
 }
 
-/** `absolutePath` as a key: macOS takes a name composed (NFC) and decomposed (NFD) as one file. */
-export function fileKey(absolutePath: string): string {
-	return process.platform === "darwin" ? absolutePath.normalize("NFC") : absolutePath;
-}
-
 /** Which file `absolutePath` reaches, undefined when none. */
 function fileId(absolutePath: string): string | undefined {
 	try {
@@ -86,6 +81,13 @@ function fileId(absolutePath: string): string | undefined {
 	} catch {
 		return undefined;
 	}
+}
+
+/** `absolutePath` as a key: macOS file systems take a name composed (NFC) and decomposed (NFD) as one file; a mount may not. */
+export function fileKey(absolutePath: string): string {
+	const composed = absolutePath.normalize("NFC");
+	if (process.platform !== "darwin" || composed === absolutePath) return absolutePath;
+	return fileId(composed) === fileId(absolutePath) ? composed : absolutePath;
 }
 
 /** Whether two paths reach one existing file: through links, or by any spelling the file system takes. */

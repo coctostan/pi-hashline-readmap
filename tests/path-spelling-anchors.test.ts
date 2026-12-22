@@ -196,15 +196,32 @@ describe("from_path by another spelling", () => {
     }
   });
 
-  it("two spellings of one source both lose their moved lines", async () => {
-    const s = session({ [DECOMPOSED]: "a\nb\nc\n", "to.txt": "x\n" });
-    await s.read(DECOMPOSED);
+  it.each([
+    ["Unicode forms", DECOMPOSED, COMPOSED],
+    ["links", "from.txt", "link.txt"],
+  ])("a source named by two %s loses both moved lines", async (_label, name, other) => {
+    const s = session({ [name]: "a\nb\nc\n", "to.txt": "x\n" });
+    if (other === "link.txt") symlinkSync(name, join(s.dir, other));
+    await s.read(other);
+    await s.read(name);
     await s.read("to.txt");
+    const move = (from_path: string, line: number, text: string) =>
+      ({ move_lines: { from_path, start_anchor: `${line}:${h(text)}`, end_anchor: `${line}:${h(text)}`, after_anchor: `1:${h("x")}` } });
+    const edited = await s.edit("to.txt", move(name, 1, "a"), move(other, 3, "c"));
+    expect(edited.isError, edited.text).toBe(false);
+    expect(s.files()[name]).toBe("b\n");
+  });
+
+  it("two files whose names differ only in Unicode form each lose their own line", async ({ skip }) => {
+    const s = session({ [DECOMPOSED]: "a\nb\nc\n", "to.txt": "x\n" });
+    skip(existsSync(join(s.dir, COMPOSED)), "this file system takes both forms as one name");
+    writeFileSync(join(s.dir, COMPOSED), "a\nb\nc\n");
+    for (const path of [DECOMPOSED, COMPOSED, "to.txt"]) await s.read(path);
     const move = (from_path: string, line: number, text: string) =>
       ({ move_lines: { from_path, start_anchor: `${line}:${h(text)}`, end_anchor: `${line}:${h(text)}`, after_anchor: `1:${h("x")}` } });
     const edited = await s.edit("to.txt", move(DECOMPOSED, 1, "a"), move(COMPOSED, 3, "c"));
     expect(edited.isError, edited.text).toBe(false);
-    expect(s.files()[DECOMPOSED]).toBe("b\n");
+    expect(s.files()).toMatchObject({ [DECOMPOSED]: "b\nc\n", [COMPOSED]: "a\nb\n" });
   });
 });
 

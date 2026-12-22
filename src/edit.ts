@@ -22,7 +22,7 @@ import { findCorruptedRetype } from "./retype-guard.js";
 import { formatStaleRows, overwrittenLines, type ServedLines, type ShiftSummary } from "./served-lines.js";
 import { remapShiftedAnchors } from "./shifted-anchors.js";
 import type { PtcLine } from "./ptc-value.js";
-import { fileKey, findPath, isSameFile, resolveToCwd } from "./path-utils.js";
+import { findPath, isSameFile, resolveToCwd } from "./path-utils.js";
 import { resolveMutationTargetPath, writeFileAtomically } from "./fs-write.js";
 import { throwIfAborted } from "./runtime.js";
 import { buildEditOutput } from "./edit-output.js";
@@ -523,19 +523,20 @@ async function planSourceRemovals(input: {
 	options: EditToolOptions;
 	signal?: AbortSignal;
 }): Promise<EditPhaseResult<SourceRemoval[]>> {
-	const bySource = new Map<string, { sourcePath: string; displayPath: string; edits: HashlineEditItem[]; ranges: string[] }>();
+	const sources: Array<{ sourcePath: string; displayPath: string; edits: HashlineEditItem[]; ranges: string[] }> = [];
 	for (const edit of input.anchorEdits) {
 		if (!("move_lines" in edit)) continue;
 		const fromPath = crossFilePath(edit);
 		if (fromPath === undefined) continue;
 		const sourcePath = resolveToCwd(fromPath, input.cwd);
-		const entry = bySource.get(fileKey(sourcePath)) ?? { sourcePath, displayPath: fromPath, edits: [], ranges: [] };
+		// One removal per file, however named: each is computed from the file as it was, so a second would undo the first.
+		let entry = sources.find((known) => isSameFile(known.sourcePath, sourcePath));
+		if (!entry) sources.push(entry = { sourcePath, displayPath: fromPath, edits: [], ranges: [] });
 		entry.edits.push({ replace_lines: { start_anchor: edit.move_lines.start_anchor, end_anchor: edit.move_lines.end_anchor, new_text: "" } });
 		entry.ranges.push(`${edit.move_lines.start_anchor}..${edit.move_lines.end_anchor}`);
-		bySource.set(fileKey(sourcePath), entry);
 	}
 	const removals: SourceRemoval[] = [];
-	for (const { sourcePath, ...entry } of bySource.values()) {
+	for (const { sourcePath, ...entry } of sources) {
 		const notRead = requireReadForAnchors(input.options, sourcePath, entry.displayPath, true);
 		if (notRead) return notRead;
 		const loaded = await loadEditSource({ absolutePath: sourcePath, displayPath: entry.displayPath, signal: input.signal });
