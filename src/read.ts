@@ -8,7 +8,7 @@ import { normalizeToLF, stripBom, hasBareCarriageReturn } from "./edit-diff.js";
 import { ensureHashInit, escapeControlCharsForDisplay, splitDisplayLines } from "./hashline.js";
 import { buildPtcError, buildPtcWarning, type PtcWarning } from "./ptc-value.js";
 import { looksLikeBinary } from "./binary-detect.js";
-import { resolveToCwd } from "./path-utils.js";
+import { findPath } from "./path-utils.js";
 import { throwIfAborted } from "./runtime.js";
 import { getOrGenerateMap } from "./map-cache.js";
 import { formatFileMapWithBudget } from "./readmap/formatter.js";
@@ -338,8 +338,7 @@ export function registerReadTool(pi: ExtensionAPI, options: ReadToolOptions = {}
 					},
 				});
 			}
-			const rawPath = p.path;
-			const absolutePath = resolveToCwd(rawPath, ctx.cwd);
+			const { spelling: rawPath, absolutePath } = findPath(p.path, ctx.cwd);
 			const succeed = <T extends AgentToolResult<any>>(result: T): T => {
 				const finished = finish(result);
 				const isError = (finished as { isError?: boolean }).isError;
@@ -412,7 +411,7 @@ export function registerReadTool(pi: ExtensionAPI, options: ReadToolOptions = {}
 				const builtinRead: any = createReadTool(ctx.cwd);
 				let result: AgentToolResult<any>;
 				try {
-					result = await builtinRead.execute(_toolCallId, p, signal, _onUpdate, ctx);
+					result = await builtinRead.execute(_toolCallId, { ...p, path: rawPath }, signal, _onUpdate, ctx);
 				} catch (err: any) {
 					if (err?.code !== "ENOENT") throw err;
 					return strictFailure("file-not-found", `File not found: ${rawPath}`);
@@ -497,7 +496,7 @@ export function registerReadTool(pi: ExtensionAPI, options: ReadToolOptions = {}
 			if (isSupportedImageBuffer(rawBuffer)) {
 				if (p.strictSymbol) return strictFailure("symbol-unmappable", "Symbol lookup is not available for images.");
 				const builtinRead: any = createReadTool(ctx.cwd);
-				return succeed(await builtinRead.execute(_toolCallId, p, signal, _onUpdate, ctx));
+				return succeed(await builtinRead.execute(_toolCallId, { ...p, path: rawPath }, signal, _onUpdate, ctx));
 			}
 			const hasBinaryContent = looksLikeBinary(rawBuffer);
 			throwIfAborted(signal);
@@ -561,7 +560,7 @@ export function registerReadTool(pi: ExtensionAPI, options: ReadToolOptions = {}
 					charLimit: charWindow.charLimit,
 					warnings: fileWarnings,
 					rehydrate: buildReadRehydrateDescriptor({
-						path: p.path,
+						path: rawPath,
 						offset: p.offset,
 						charOffset: charWindow.charOffset,
 						...(charWindow.charLimitSupplied ? { charLimit: charWindow.charLimit } : {}),
@@ -818,7 +817,7 @@ export function registerReadTool(pi: ExtensionAPI, options: ReadToolOptions = {}
 					},
 					...(bundleMetadata ? { bundle: bundleMetadata } : {}),
 					rehydrate: buildReadRehydrateDescriptor({
-						path: p.path,
+						path: rawPath,
 						offset: p.offset,
 						limit: p.limit,
 						symbol: p.symbol,

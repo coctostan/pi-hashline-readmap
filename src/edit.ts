@@ -22,7 +22,7 @@ import { findCorruptedRetype } from "./retype-guard.js";
 import { formatStaleRows, overwrittenLines, type ServedLines, type ShiftSummary } from "./served-lines.js";
 import { remapShiftedAnchors } from "./shifted-anchors.js";
 import type { PtcLine } from "./ptc-value.js";
-import { resolveToCwd } from "./path-utils.js";
+import { fileKey, findPath, isSameFile, resolveToCwd } from "./path-utils.js";
 import { resolveMutationTargetPath, writeFileAtomically } from "./fs-write.js";
 import { throwIfAborted } from "./runtime.js";
 import { buildEditOutput } from "./edit-output.js";
@@ -488,12 +488,17 @@ function crossFilePath(edit: HashlineEditItem): string | undefined {
 	return fromPath || undefined;
 }
 
-/** A `from_path` naming the edited file is a copy or move within it: dropped, so its anchors are checked as that file's. */
-function dropOwnFromPath(edit: HashlineEditItem, absolutePath: string, cwd: string): HashlineEditItem {
+/**
+ * A `from_path` as the spelling found. One naming the edited file is a copy or move within it: dropped, so its anchors
+ * are checked as that file's, and removing them never waits on the edit's own queue or undoes its write.
+ */
+function settleFromPath(edit: HashlineEditItem, absolutePath: string, cwd: string): HashlineEditItem {
 	const fromPath = crossFilePath(edit);
-	if (fromPath === undefined || resolveToCwd(fromPath, cwd) !== absolutePath) return edit;
-	if ("copy_lines" in edit) return { copy_lines: { ...edit.copy_lines, from_path: undefined } };
-	if ("move_lines" in edit) return { move_lines: { ...edit.move_lines, from_path: undefined } };
+	if (fromPath === undefined) return edit;
+	const found = findPath(fromPath, cwd);
+	const from_path = isSameFile(found.absolutePath, absolutePath) ? undefined : found.spelling;
+	if ("copy_lines" in edit) return { copy_lines: { ...edit.copy_lines, from_path } };
+	if ("move_lines" in edit) return { move_lines: { ...edit.move_lines, from_path } };
 	return edit;
 }
 
@@ -518,19 +523,20 @@ async function planSourceRemovals(input: {
 	options: EditToolOptions;
 	signal?: AbortSignal;
 }): Promise<EditPhaseResult<SourceRemoval[]>> {
-	const bySource = new Map<string, { displayPath: string; edits: HashlineEditItem[]; ranges: string[] }>();
+	const bySource = new Map<string, { sourcePath: string; displayPath: string; edits: HashlineEditItem[]; ranges: string[] }>();
 	for (const edit of input.anchorEdits) {
 		if (!("move_lines" in edit)) continue;
 		const fromPath = crossFilePath(edit);
 		if (fromPath === undefined) continue;
 		const sourcePath = resolveToCwd(fromPath, input.cwd);
-		const entry = bySource.get(sourcePath) ?? { displayPath: fromPath, edits: [], ranges: [] };
+		const key = fileKey(sourcePath);
+		const entry = bySource.get(key) ?? { sourcePath, displayPath: fromPath, edits: [], ranges: [] };
 		entry.edits.push({ replace_lines: { start_anchor: edit.move_lines.start_anchor, end_anchor: edit.move_lines.end_anchor, new_text: "" } });
 		entry.ranges.push(`${edit.move_lines.start_anchor}..${edit.move_lines.end_anchor}`);
-		bySource.set(sourcePath, entry);
+		bySource.set(key, entry);
 	}
 	const removals: SourceRemoval[] = [];
-	for (const [sourcePath, entry] of bySource) {
+	for (const { sourcePath, ...entry } of bySource.values()) {
 		const notRead = requireReadForAnchors(input.options, sourcePath, entry.displayPath, true);
 		if (notRead) return notRead;
 		const loaded = await loadEditSource({ absolutePath: sourcePath, displayPath: entry.displayPath, signal: input.signal });
@@ -1204,8 +1210,7 @@ export function registerEditTool(pi: ExtensionAPI, options: EditToolOptions = {}
 			const parsed = normalized.value as HashlineParams;
 			const input = normalized.value as Record<string, unknown>;
 			await ensureHashInit();
-			const path = parsed.path;
-			const absolutePath = resolveToCwd(path, ctx.cwd);
+			const { spelling: path, absolutePath } = findPath(parsed.path, ctx.cwd);
 			throwIfAborted(signal);
 			try {
 				const queueKey = await resolveMutationTargetPath(absolutePath);
@@ -1220,7 +1225,7 @@ export function registerEditTool(pi: ExtensionAPI, options: EditToolOptions = {}
 					const notRead = requireReadForAnchors(options, absolutePath, path, requestedAnchorEdits.length + replaceSymbolEdits.length > 0);
 					if (notRead) return notRead;
 					const { bom, originalEnding, originalNormalized, originalContent } = loaded;
-					const ownedAnchorEdits = requestedAnchorEdits.map((edit) => dropOwnFromPath(edit, absolutePath, ctx.cwd));
+					const ownedAnchorEdits = requestedAnchorEdits.map((edit) => settleFromPath(edit, absolutePath, ctx.cwd));
 					const shifted = remapShiftedAnchors({ served: options.served, path: absolutePath, currentLines: originalNormalized.split("\n"), edits: ownedAnchorEdits });
 					if (!shifted.ok) return recordErrorFeedback(options, absolutePath, buildEditError(absolutePath, "hash-mismatch", shifted.message, undefined, { updatedAnchors: shifted.rows }));
 					const anchorEdits = shifted.edits;

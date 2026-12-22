@@ -7,7 +7,7 @@ import { defineToolPromptMetadata } from "./tool-prompt-metadata.js";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { execFileSync, execFile } from "node:child_process";
 import { resolve, relative, join, isAbsolute, sep } from "node:path";
-import { resolveToCwd } from "./path-utils.js";
+import { findPath, resolveToCwd } from "./path-utils.js";
 import * as findStat from "./find-stat.js";
 import { parseRelativeOrIsoDate, parseSize } from "./find-parsers.js";
 import { buildPtcError } from "./ptc-value.js";
@@ -384,7 +384,7 @@ export function registerFindTool(pi: ExtensionAPI) {
       }
       params = normalized.value as typeof params;
       const cwd: string = ctx?.cwd ?? process.cwd();
-      const searchPath = params.path ? resolveToCwd(params.path, cwd) : cwd;
+      const searchPath = params.path ? findPath(params.path, cwd).absolutePath : cwd;
       const limitCoerced = coerceObviousBase10Int(params.limit, "limit");
       if (!limitCoerced.ok) {
         return {

@@ -15,7 +15,7 @@ import { buildGrepOutput } from "./grep-output.js";
 import { buildGrepRehydrateDescriptor } from "./context-hygiene.js";
 import { getOrGenerateMap } from "./map-cache.js";
 import { scopeGrepGroupsToSymbols } from "./grep-symbol-scope.js";
-import { cwdDisplayPath, resolveToCwd } from "./path-utils.js";
+import { cwdDisplayPath, findPath } from "./path-utils.js";
 import { throwIfAborted } from "./runtime.js";
 import { Text } from "@earendil-works/pi-tui";
 import { formatGrepCallText, formatGrepResultText } from "./grep-render-helpers.js";
@@ -417,6 +417,7 @@ export function registerGrepTool(pi: ExtensionAPI, options: GrepToolOptions = {}
 				limit: limit.value,
 				scopeContext: scopeContext.value,
 			};
+			const { spelling, absolutePath: searchPath } = findPath(p.path || ".", ctx.cwd);
 			const builtin = createGrepTool(ctx.cwd);
 			let result: Awaited<ReturnType<typeof builtin.execute>>;
 			try {
@@ -427,6 +428,7 @@ export function registerGrepTool(pi: ExtensionAPI, options: GrepToolOptions = {}
 					toolCallId,
 					{
 						...p,
+						path: spelling,
 						context: context.value,
 						limit: limit.value,
 					},
@@ -477,9 +479,6 @@ export function registerGrepTool(pi: ExtensionAPI, options: GrepToolOptions = {}
 				typeof result.details === "object" &&
 				result.details !== null &&
 				(result.details as { linesTruncated?: unknown }).linesTruncated === true;
-
-			const { path: rawSearchPath } = p;
-			const searchPath = resolveToCwd(rawSearchPath || ".", ctx.cwd);
 
 			let searchPathIsDirectory = false;
 			try {
@@ -794,7 +793,7 @@ if (p.scope === "symbol" && !summary) {
 				passthroughLines,
 				rehydrate: buildGrepRehydrateDescriptor({
 					pattern: p.pattern,
-					path: p.path,
+					path: p.path && spelling,
 					glob: p.glob,
 					literal: p.literal,
 					ignoreCase: p.ignoreCase,

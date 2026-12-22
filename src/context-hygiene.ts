@@ -10,6 +10,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { fileKey } from "./path-utils.js";
 import type { BashCommandState } from "./bash-command-state.js";
 
 export const CONTEXT_HYGIENE_SCHEMA_VERSION = 1 as const;
@@ -346,7 +347,7 @@ export interface BuildContextHygieneMetadataInput {
 export function normalizePathForContextHygiene(path: string): string {
   if (path === "") return "";
 
-  const slashPath = path.replace(/\\+/g, "/");
+  const slashPath = fileKey(path).replace(/\\+/g, "/");
   const isAbsolute = slashPath.startsWith("/");
   const parts: string[] = [];
 

@@ -1,7 +1,7 @@
 import { getCapabilities, hyperlink, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { keyHint, keyText } from "@earendil-works/pi-coding-agent";
 import { pathToFileURL } from "node:url";
-import { resolveToCwd } from "./path-utils.js";
+import { findPath, resolveToCwd } from "./path-utils.js";
 
 export const SUMMARY_PREFIX = "↳";
 export function getExpandHint(): string {
@@ -19,10 +19,11 @@ export function renderToolLabel(theme: RendererTheme, label: string): string {
   return theme.fg("toolTitle", boldFn(label));
 }
 
-export function linkToolPath(styledText: string, rawPath: string, cwd: string): string {
+/** Links `rawPath` to the file the tools find by it; `asWritten` to the one write creates. */
+export function linkToolPath(styledText: string, rawPath: string, cwd: string, asWritten = false): string {
   try {
     if (!getCapabilities().hyperlinks) return styledText;
-    const absolutePath = resolveToCwd(rawPath, cwd);
+    const absolutePath = asWritten ? resolveToCwd(rawPath, cwd) : findPath(rawPath, cwd).absolutePath;
     return hyperlink(styledText, pathToFileURL(absolutePath).href);
   } catch {
     return styledText;

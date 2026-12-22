@@ -9,7 +9,7 @@ import { normalizeToLF, stripBom } from "./edit-diff.js";
 import { ensureHashInit } from "./hashline.js";
 import { buildPtcError, buildPtcLine } from "./ptc-value.js";
 import { packageFileUrl } from "./package-root.js";
-import { cwdDisplayPath, resolveToCwd } from "./path-utils.js";
+import { cwdDisplayPath, findPath } from "./path-utils.js";
 import type { FileSymbol } from "./readmap/types.js";
 import { buildSgOutput, type SgOutputBudget } from "./sg-output.js";
 import { buildAstSearchRehydrateDescriptor, isContextHygieneDebugEnabled } from "./context-hygiene.js";
@@ -225,17 +225,16 @@ export function registerSgTool(pi: ExtensionAPI, options: SgToolOptions = {}) {
       }
       const p: NormalizedSgParams = { ...rawParams, limit: limit.value };
       const effectiveLimit = typeof p.limit === "number" ? p.limit : AST_SEARCH_DEFAULT_LIMIT;
+      const { spelling, absolutePath: searchPath } = findPath(p.path ?? ".", ctx.cwd);
       const rehydrate = buildAstSearchRehydrateDescriptor({
         pattern: p.pattern,
         lang: p.lang,
-        path: p.path,
+        path: p.path && spelling,
         limit: typeof p.limit === "number" ? p.limit : undefined,
       });
       // One argv element: clap would parse a separate value that starts with `-`
       // (e.g. `--$A`, `-$A`, `--help`) as a flag (#272).
       const args = ["run", "--json", `--pattern=${p.pattern}`];
-
-      const searchPath = resolveToCwd(p.path ?? ".", ctx.cwd);
 
       try {
         await fsStat(searchPath);

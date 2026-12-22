@@ -365,6 +365,15 @@ const WRITE_PARAMETERS = Type.Object({
   map: Type.Optional(Type.Boolean({ description: "Request a structural map after writing" })),
 });
 
+/** The collapsed row's label; none for a malformed file URL, which execution reports. */
+function pendingWriteLabel(path: string, cwd: string): string[] {
+  try {
+    return [summaryLine(existsSync(resolveToCwd(path, cwd)) ? "pending overwrite" : "pending create", { hidden: true })];
+  } catch {
+    return [];
+  }
+}
+
 export function registerWriteTool(pi: ExtensionAPI, options: WriteToolOptions = {}) {
   const tool = {
     name: "write",
@@ -489,7 +498,7 @@ export function registerWriteTool(pi: ExtensionAPI, options: WriteToolOptions = 
       const lineCount = typeof content === "string" ? content.split("\n").length : 0;
       const bytes = typeof content === "string" ? Buffer.byteLength(content, "utf8") : 0;
       const renderedPath = typeof path === "string"
-        ? linkToolPath(theme.fg("muted", path), path, cwd)
+        ? linkToolPath(theme.fg("muted", path), path, cwd, true)
         : theme.fg("toolOutput", "...");
       let text = clampLineToWidth(`${label} ${renderedPath}${typeof content === "string" ? ` (${lineCount} ${lineCount === 1 ? "line" : "lines"} • ${bytes} B)` : ""}`, context.width);
       // Once execution has started, the pending preview's only job is done:
@@ -520,7 +529,7 @@ export function registerWriteTool(pi: ExtensionAPI, options: WriteToolOptions = 
         ? {
             lines: [
               text,
-              summaryLine(existsSync(resolveToCwd(path, cwd)) ? "pending overwrite" : "pending create", { hidden: true }),
+              ...pendingWriteLabel(path, cwd),
             ],
           }
         : pendingWritePreviewParts(text, preview, expanded, theme);
