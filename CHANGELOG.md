@@ -10,7 +10,7 @@ Pi 1.11.0 is now the one tested host, and the file tools resolve a path as its o
 
 ### Added
 
-- A name no file has as written finds the file by Pi 1.11.0's other spellings, in its order: a narrow no-break space (U+202F) before AM/PM, decomposed accents (NFD), a curly apostrophe, then plain spaces for Unicode ones. Before, only the last was tried, and macOS itself takes both accent forms; for the others `read`, `edit` and its `from_path`, `ls`, `find` and `ast_search` answered not found, and `grep` printed its matches without anchors. `edit`'s result names the spelling found, and the terminal's file links and `edit` preview follow it. `write` tries no other spelling and creates the name as written (#380).
+- A name no file has as written finds the file by Pi 1.11.0's other spellings, in its order: a narrow no-break space (U+202F) before `AM.` or `PM.`, as in `Shot 1.02 PM.txt`, decomposed accents (NFD), a curly apostrophe, then plain spaces for Unicode ones. Before, only the last was tried, and macOS itself takes both accent forms; for the others `read`, `edit` and its `from_path`, `ls`, `find` and `ast_search` answered not found, and `grep` printed its matches without anchors. `edit`'s result names the spelling found, and the terminal's file links and `edit` preview follow it. `write` tries no other spelling and creates the name as written (#380).
 - A `file://` URL opens its file in every file tool, `write` included (#380).
 
 ### Changed
@@ -22,7 +22,7 @@ Pi 1.11.0 is now the one tested host, and the file tools resolve a path as its o
 
 ### Fixed
 
-- Anchors and freshness follow the file opened, whichever spelling named it: a file read by one spelling is edited by another, where that found no file or asked for a re-read, and a change by either marks the earlier read stale (#380).
+- Anchors and freshness follow the file opened by any of these spellings: a file read by one is edited by another, where that found no file or asked for a re-read, and a change by either marks the earlier read stale. A link's name or another letter case still counts as another file (#380).
 - A `copy_lines` or `move_lines` whose `from_path` names the edited file has its anchors checked as that file's: when an earlier edit moved their line and an identical one now sits at the old number, the call is refused, where it took that other line (#379).
 - A `move_lines` whose `from_path` reaches the edited file by a symlink or another letter case moves the lines within it, where the call hung with the move half written, and so does one by a hard link, where the moved lines were lost (#380).
 - The pending preview shows the change for a `~` path or a `file://` URL, where it showed none, and under a symlinked cwd a `../` path no longer previews a file other than the one the tool will change (#380).
