@@ -274,6 +274,20 @@ describe("the pending preview shows the file the tool will change", () => {
     }
   });
 
+  it("from a linked cwd, where .. leaves the link's folder as the tools do", async () => {
+    const base = folder();
+    for (const dir of ["real/project", "project"]) mkdirSync(join(base, dir), { recursive: true });
+    symlinkSync("real/project", join(base, "alias"));
+    writeFileSync(join(base, "real/project/a.txt"), "a\n");
+    writeFileSync(join(base, "project/a.txt"), "a, the file the tools change\n");
+    const cwd = join(base, "alias");
+    // Outside the workspace, so no preview: never the workspace's own a.txt.
+    expect(await buildPendingEditPreviewData({ path: "../project/a.txt", edits }, cwd)).toMatchObject({ type: "skip", reason: "path outside workspace" });
+    expect(buildPendingWritePreviewData({ path: "../project/a.txt", content: "new\n" }, cwd)).toMatchObject({ type: "skip", reason: "path outside workspace" });
+    expect(await buildPendingEditPreviewData({ path: "a.txt", edits }, cwd)).toMatchObject({ type: "ok", data: { filePath: join(base, "real/project/a.txt") } });
+    expect(buildPendingWritePreviewData({ path: "new.txt", content: "new\n" }, cwd)).toMatchObject({ type: "ok", data: { filePath: join(cwd, "new.txt") } });
+  });
+
   it("with an anchor an earlier edit moved, typed by another spelling", async () => {
     const dir = folder();
     const [before, after] = [["s", "t", "}", "u", "}", ""], ["s", "x", "t", "}", "u", "}", ""]];

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { generateDiffString, normalizeToLF, findPhysicalTextSpans, replacePhysicalText, stripBom } from "./edit-diff.js";
 import { PhysicalLineBuffer } from "./physical-lines.js";
 import { applyHashlineEdits, type HashlineEditItem } from "./hashline.js";
@@ -33,24 +33,18 @@ function isInsidePath(parent: string, child: string): boolean {
 	return rel === "" || (rel !== "" && !rel.startsWith("..") && !rel.startsWith(sep) && !resolve(rel).startsWith(".." + sep));
 }
 
-function resolveWorkspacePreviewPath(rawPath: unknown, cwd: string, allowMissing: boolean): { type: "ok"; path: string; existed: boolean } | { type: "skip"; reason: string } {
+/** The file execution will use, `absolutePath`, and its real `path` once it exists; a relative path may not leave `cwd`. */
+function resolveWorkspacePreviewPath(rawPath: unknown, cwd: string, allowMissing: boolean): { type: "ok"; path: string; absolutePath: string; existed: boolean } | { type: "skip"; reason: string } {
 	if (typeof rawPath !== "string" || rawPath.trim() === "") return { type: "skip", reason: "missing path" };
-	const workspace = realpathSync(cwd);
-	const explicitAbsolute = isAbsolute(expandPath(rawPath));
 	// Only write takes a missing file, and it uses a path as written.
-	const requested = allowMissing ? resolveToCwd(rawPath, workspace) : findPath(rawPath, workspace).absolutePath;
-	if (existsSync(requested)) {
-		const realTarget = realpathSync(requested);
-		if (!explicitAbsolute && !isInsidePath(workspace, realTarget)) return { type: "skip", reason: "path outside workspace" };
-		return { type: "ok", path: realTarget, existed: true };
-	}
-
-	if (!explicitAbsolute && !isInsidePath(workspace, requested)) return { type: "skip", reason: "path outside workspace" };
-
-	if (!allowMissing) return { type: "skip", reason: "file not found" };
-	const parent = dirname(requested);
-	if (!existsSync(parent)) return { type: "skip", reason: "parent directory not found" };
-	return { type: "ok", path: requested, existed: false };
+	const absolutePath = allowMissing ? resolveToCwd(rawPath, cwd) : findPath(rawPath, cwd).absolutePath;
+	const existed = existsSync(absolutePath);
+	const parent = dirname(absolutePath);
+	if (!existed && !allowMissing) return { type: "skip", reason: "file not found" };
+	if (!existed && !existsSync(parent)) return { type: "skip", reason: "parent directory not found" };
+	const realPath = existed ? realpathSync(absolutePath) : join(realpathSync(parent), basename(absolutePath));
+	if (!isAbsolute(expandPath(rawPath)) && !isInsidePath(realpathSync(cwd), realPath)) return { type: "skip", reason: "path outside workspace" };
+	return { type: "ok", path: existed ? realPath : absolutePath, absolutePath, existed };
 }
 
 function readUtf8File(filePath: string): { type: "ok"; content: string } | { type: "skip"; reason: string } {
@@ -205,7 +199,7 @@ export async function buildPendingEditPreviewData(input: PendingEditInput, cwd: 
 	let next = text;
 	if (families.has("anchor")) {
 		// Same pre-pass as execution: anchors made stale by an earlier edit are remapped or refused.
-		const shifted = remapShiftedAnchors({ served, path: findPath(input.path as string, cwd).absolutePath, currentLines: normalizeToLF(text).split("\n"), edits: edits as HashlineEditItem[] });
+		const shifted = remapShiftedAnchors({ served, path: resolved.absolutePath, currentLines: normalizeToLF(text).split("\n"), edits: edits as HashlineEditItem[] });
 		if (!shifted.ok) return skip("anchor predates an earlier edit that moved its line; execution refuses it");
 		const projected = applyAnchoredPreview(next, shifted.edits as AnchorEdit[]);
 		if (projected.type === "skip") return projected;
