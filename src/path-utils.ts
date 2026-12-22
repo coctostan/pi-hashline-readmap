@@ -78,14 +78,20 @@ export function fileKey(absolutePath: string): string {
 	return process.platform === "darwin" ? absolutePath.normalize("NFC") : absolutePath;
 }
 
-/** Which file `absolutePath` reaches, the same through links and any spelling the file system takes; undefined when none. */
-export function fileId(absolutePath: string): string | undefined {
+/** Which file `absolutePath` reaches, undefined when none. */
+function fileId(absolutePath: string): string | undefined {
 	try {
 		const { dev, ino } = statSync(absolutePath, { bigint: true });
 		return `${dev}:${ino}`;
 	} catch {
 		return undefined;
 	}
+}
+
+/** Whether two paths reach one existing file: through links, or by any spelling the file system takes. */
+export function isSameFile(a: string, b: string): boolean {
+	const id = fileId(a);
+	return id !== undefined && id === fileId(b);
 }
 
 // Name a file from the cwd, as read and edit resolve paths; a file outside it keeps its absolute path.

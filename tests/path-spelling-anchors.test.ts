@@ -184,14 +184,15 @@ describe("from_path by another spelling", () => {
   it("naming the edited file by a symlink, a hard link or another letter case moves lines within it", async () => {
     const s = session({ "a.txt": "a\nb\nc\n" });
     symlinkSync("a.txt", join(s.dir, "link.txt"));
-    linkSync(join(s.dir, "a.txt"), join(s.dir, "hard.txt"));
+    linkSync(join(s.dir, "a.txt"), join(s.dir, "hard 1\u202FPM.txt"));
     // Another case names the same file only where the file system ignores case.
-    for (const from_path of ["link.txt", "hard.txt", ...(existsSync(join(s.dir, "A.TXT")) ? ["A.TXT"] : [])]) {
+    for (const from_path of ["link.txt", "hard 1 PM.txt", ...(existsSync(join(s.dir, "A.TXT")) ? ["A.TXT"] : [])]) {
       await s.call("write", { path: "a.txt", content: "a\nb\nc\n" });
       await s.read(from_path);
       const edited = await s.edit("a.txt", { move_lines: { from_path, start_anchor: `1:${h("a")}`, end_anchor: `1:${h("a")}`, after_anchor: `3:${h("c")}` } });
       expect(edited.isError, edited.text).toBe(false);
-      expect(s.files()["a.txt"], from_path).toBe("b\nc\na\n");
+      const moved = "b\nc\na\n";
+      expect(s.files(), from_path).toEqual({ "a.txt": moved, "link.txt": moved, "hard 1\u202FPM.txt": moved });
     }
   });
 

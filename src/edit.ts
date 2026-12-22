@@ -22,7 +22,7 @@ import { findCorruptedRetype } from "./retype-guard.js";
 import { formatStaleRows, overwrittenLines, type ServedLines, type ShiftSummary } from "./served-lines.js";
 import { remapShiftedAnchors } from "./shifted-anchors.js";
 import type { PtcLine } from "./ptc-value.js";
-import { fileId, fileKey, findPath, resolveToCwd } from "./path-utils.js";
+import { fileKey, findPath, isSameFile, resolveToCwd } from "./path-utils.js";
 import { resolveMutationTargetPath, writeFileAtomically } from "./fs-write.js";
 import { throwIfAborted } from "./runtime.js";
 import { buildEditOutput } from "./edit-output.js";
@@ -496,7 +496,7 @@ function settleFromPath(edit: HashlineEditItem, absolutePath: string, cwd: strin
 	const fromPath = crossFilePath(edit);
 	if (fromPath === undefined) return edit;
 	const found = findPath(fromPath, cwd);
-	const from_path = fileId(found.absolutePath) === fileId(absolutePath) ? undefined : found.spelling;
+	const from_path = isSameFile(found.absolutePath, absolutePath) ? undefined : found.spelling;
 	if ("copy_lines" in edit) return { copy_lines: { ...edit.copy_lines, from_path } };
 	if ("move_lines" in edit) return { move_lines: { ...edit.move_lines, from_path } };
 	return edit;
