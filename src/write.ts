@@ -365,6 +365,15 @@ const WRITE_PARAMETERS = Type.Object({
   map: Type.Optional(Type.Boolean({ description: "Request a structural map after writing" })),
 });
 
+/** The collapsed row's label; none for a malformed file URL, which execution reports. */
+function pendingWriteLabel(path: string, cwd: string): string[] {
+  try {
+    return [summaryLine(existsSync(resolveToCwd(path, cwd)) ? "pending overwrite" : "pending create", { hidden: true })];
+  } catch {
+    return [];
+  }
+}
+
 export function registerWriteTool(pi: ExtensionAPI, options: WriteToolOptions = {}) {
   const tool = {
     name: "write",
@@ -520,7 +529,7 @@ export function registerWriteTool(pi: ExtensionAPI, options: WriteToolOptions = 
         ? {
             lines: [
               text,
-              summaryLine(existsSync(resolveToCwd(path, cwd)) ? "pending overwrite" : "pending create", { hidden: true }),
+              ...pendingWriteLabel(path, cwd),
             ],
           }
         : pendingWritePreviewParts(text, preview, expanded, theme);

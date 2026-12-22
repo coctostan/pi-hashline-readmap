@@ -57,8 +57,8 @@ function session(files: Record<string, string>) {
       const shown = handlers.context({ type: "context", messages }, {})?.messages ?? messages;
       return shown.find((message: any) => message.toolCallId === id).details.contextHygieneStale?.status === "stale";
     },
-    callText: (toolName: string, args: object) =>
-      tools.get(toolName).renderCall(args, { fg: (_: string, text: string) => text, bold: (text: string) => text }, { cwd: dir }).render(1000).join("\n"),
+    callText: (toolName: string, args: object, context = {}) =>
+      tools.get(toolName).renderCall(args, { fg: (_: string, text: string) => text, bold: (text: string) => text }, { cwd: dir, ...context }).render(1000).join("\n"),
     files: () => Object.fromEntries(readdirSync(dir).map((name) => [name, readFileSync(join(dir, name), "utf8")])),
   };
 }
@@ -298,6 +298,14 @@ describe("the pending preview shows the file the tool will change", () => {
     expect(await buildPendingEditPreviewData({ path: TYPED, edits: [setLine(3, "}", "Z")] }, dir, served))
       .toMatchObject({ type: "ok", data: { nextContent: "s\nx\nt\nZ\nu\n}\n" } });
   });
+});
+
+it("a pending write by a malformed file URL still shows its call, claiming neither create nor overwrite", () => {
+  const s = session({});
+  const row = (path: string) => s.callText("write", { path, content: "new\n" }, { argsComplete: true });
+  expect(row("new.txt")).toContain("pending create");
+  expect(row("file://%zz")).toContain("file://%zz");
+  expect(row("file://%zz")).not.toContain("pending");
 });
 
 describe("tool links", () => {
