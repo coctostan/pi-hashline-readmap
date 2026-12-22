@@ -477,7 +477,7 @@ function parseHashlineEditItem(edit: HashlineEditItem, prefixContext?: PrefixCon
 		};
 	}
 	if ("copy_lines" in edit) {
-		const fromPath = edit.copy_lines.from_path?.trim() || undefined;
+		const fromPath = edit.copy_lines.from_path || undefined;
 		return {
 			spec: { kind: "insertAfter", after: parseLineRef(edit.copy_lines.after_anchor) },
 			dstLines: [],
@@ -491,7 +491,7 @@ function parseHashlineEditItem(edit: HashlineEditItem, prefixContext?: PrefixCon
 function parseHashlineEditItems(edit: HashlineEditItem, prefixContext?: PrefixContext): ParsedEdit[] {
 	if ("move_lines" in edit) {
 		const { start_anchor, end_anchor, after_anchor } = edit.move_lines;
-		const fromPath = edit.move_lines.from_path?.trim() || undefined;
+		const fromPath = edit.move_lines.from_path || undefined;
 		// From another file: the copy lands here; the caller deletes the range in the source file.
 		if (fromPath) {
 			return [{

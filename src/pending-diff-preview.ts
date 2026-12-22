@@ -36,9 +36,8 @@ function isInsidePath(parent: string, child: string): boolean {
 function resolveWorkspacePreviewPath(rawPath: unknown, cwd: string, allowMissing: boolean): { type: "ok"; path: string; existed: boolean } | { type: "skip"; reason: string } {
 	if (typeof rawPath !== "string" || rawPath.trim() === "") return { type: "skip", reason: "missing path" };
 	const workspace = realpathSync(cwd);
-	const normalizedPath = rawPath.replace(/^@/, "");
-	const explicitAbsolute = isAbsolute(normalizedPath);
-	const requested = resolve(workspace, normalizedPath);
+	const explicitAbsolute = isAbsolute(rawPath);
+	const requested = resolve(workspace, rawPath);
 	if (existsSync(requested)) {
 		const realTarget = realpathSync(requested);
 		if (!explicitAbsolute && !isInsidePath(workspace, realTarget)) return { type: "skip", reason: "path outside workspace" };

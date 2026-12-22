@@ -338,7 +338,7 @@ export function registerReadTool(pi: ExtensionAPI, options: ReadToolOptions = {}
 					},
 				});
 			}
-			const rawPath = p.path.replace(/^@/, "");
+			const rawPath = p.path;
 			const absolutePath = resolveToCwd(rawPath, ctx.cwd);
 			const succeed = <T extends AgentToolResult<any>>(result: T): T => {
 				const finished = finish(result);

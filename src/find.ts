@@ -642,7 +642,7 @@ export function registerFindTool(pi: ExtensionAPI) {
         const rel = relative(cwd, absolute);
         if (isAbsolute(rel) || rel.split(sep)[0] === "..") return normalizePath(absolute);
         if (!rel) return ".";
-        // read/edit expand a leading @ or ~ through resolveToCwd; keep such a name literal behind ./
+        // read/edit expand a leading ~ through resolveToCwd; keep such a name literal behind ./
         return normalizePath(resolveToCwd(rel, cwd) === absolute ? rel : `.${sep}${rel}`);
       };
       const displayed = (truncated ? allEntries.slice(0, limit) : allEntries)

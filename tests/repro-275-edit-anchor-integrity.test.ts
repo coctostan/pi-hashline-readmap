@@ -77,4 +77,20 @@ describe("issue 271 — stale anchor after line-shifting edit hits the wrong lin
       rmSync(cwd, { recursive: true, force: true });
     }
   });
+
+  it.each(["copy_lines", "move_lines"])("refuses a pre-shift %s source anchor when from_path names the edited file", async (kind) => {
+    const { cwd, path, run } = setup("head\ndup\ntail");
+    try {
+      await run([{ insert_after: { anchor: ref(1, "head"), new_text: "dup\nmarker" } }]);
+      const shifted = "head\ndup\nmarker\ndup\ntail";
+      expect(readFileSync(path, "utf8")).toBe(shifted);
+
+      // 2:dup is now the inserted line; the caller means the one that moved to line 4.
+      const second = await run([{ [kind]: { from_path: "sample.txt", start_anchor: ref(2, "dup"), end_anchor: ref(2, "dup"), after_anchor: ref(3, "tail") } }]);
+      expect(second.isError).toBe(true);
+      expect(readFileSync(path, "utf8")).toBe(shifted);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
 });

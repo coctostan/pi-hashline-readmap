@@ -83,9 +83,9 @@ describe.each([
   });
 
   it.each([
-    ["@", "./@scope", "at.md", "./@scope/at.md"],
-    ["~", "./~", "tilde.md", "./~/tilde.md"],
-  ])("spells a leading-%s entry behind ./ so read/edit, which expand it, keep it literal", async (_prefix, root, pattern, expected) => {
+    ["an @ entry as it is", "@scope", "at.md", "@scope/at.md"],
+    ["a ~ entry behind ./, since read/edit expand a leading ~", "./~", "tilde.md", "./~/tilde.md"],
+  ])("names %s", async (_name, root, pattern, expected) => {
     setFd();
     for (const path of [undefined, root]) {
       const { lines, paths } = await find({ pattern, ...(path ? { path } : {}) });
