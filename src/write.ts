@@ -489,7 +489,7 @@ export function registerWriteTool(pi: ExtensionAPI, options: WriteToolOptions = 
       const lineCount = typeof content === "string" ? content.split("\n").length : 0;
       const bytes = typeof content === "string" ? Buffer.byteLength(content, "utf8") : 0;
       const renderedPath = typeof path === "string"
-        ? linkToolPath(theme.fg("muted", path), path, cwd)
+        ? linkToolPath(theme.fg("muted", path), path, cwd, true)
         : theme.fg("toolOutput", "...");
       let text = clampLineToWidth(`${label} ${renderedPath}${typeof content === "string" ? ` (${lineCount} ${lineCount === 1 ? "line" : "lines"} • ${bytes} B)` : ""}`, context.width);
       // Once execution has started, the pending preview's only job is done:

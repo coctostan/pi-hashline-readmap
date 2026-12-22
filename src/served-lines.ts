@@ -1,5 +1,6 @@
 import { diffArrays } from "diff";
 import { computeLineHash, escapeControlCharsForDisplay, parseLineRef } from "./hashline.js";
+import { fileKey } from "./path-utils.js";
 import type { PtcLine } from "./ptc-value.js";
 
 /**
@@ -43,13 +44,27 @@ function diffLineMap(oldLines: readonly string[], newLines: readonly string[]): 
 	}
 	return map;
 }
+
+/** A map keyed by file: every path of one file, by `fileKey`, reaches the same entry. */
+class ByFile<V> extends Map<string, V> {
+	override get(path: string): V | undefined {
+		return super.get(fileKey(path));
+	}
+	override set(path: string, value: V): this {
+		return super.set(fileKey(path), value);
+	}
+	override delete(path: string): boolean {
+		return super.delete(fileKey(path));
+	}
+}
+
 export class ServedLines {
-	private readonly files = new Map<string, Map<number, string>>();
+	private readonly files = new ByFile<Map<number, string>>();
 	/**
 	 * Per file: anchors (`LINE:HASH`) the model was shown before this tool's own writes moved their
 	 * lines -> current line, or null when that line was replaced, removed, or maps ambiguously.
 	 */
-	private readonly shifted = new Map<string, Map<string, number | null>>();
+	private readonly shifted = new ByFile<Map<string, number | null>>();
 
 	/** Record shown rows. `complete` replaces what was known (a full-file view). */
 	record(path: string, rows: Iterable<{ line: number; hash: string }>, complete = false): void {

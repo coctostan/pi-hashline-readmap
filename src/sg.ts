@@ -9,7 +9,7 @@ import { normalizeToLF, stripBom } from "./edit-diff.js";
 import { ensureHashInit } from "./hashline.js";
 import { buildPtcError, buildPtcLine } from "./ptc-value.js";
 import { packageFileUrl } from "./package-root.js";
-import { cwdDisplayPath, resolveToCwd } from "./path-utils.js";
+import { cwdDisplayPath, findPath } from "./path-utils.js";
 import type { FileSymbol } from "./readmap/types.js";
 import { buildSgOutput, type SgOutputBudget } from "./sg-output.js";
 import { buildAstSearchRehydrateDescriptor, isContextHygieneDebugEnabled } from "./context-hygiene.js";
@@ -235,7 +235,7 @@ export function registerSgTool(pi: ExtensionAPI, options: SgToolOptions = {}) {
       // (e.g. `--$A`, `-$A`, `--help`) as a flag (#272).
       const args = ["run", "--json", `--pattern=${p.pattern}`];
 
-      const searchPath = resolveToCwd(p.path ?? ".", ctx.cwd);
+      const { absolutePath: searchPath } = findPath(p.path ?? ".", ctx.cwd);
 
       try {
         await fsStat(searchPath);

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { relative } from "node:path";
 import { normalizeToLF, stripBom } from "./edit-diff.js";
 import { computeLineHash, parseLineRef, splitDisplayLines, type HashlineEditItem } from "./hashline.js";
+import { fileKey } from "./path-utils.js";
 
 /**
  * Detects a block of lines retyped from a file the model read, where the retype silently changed
@@ -98,7 +99,7 @@ export async function findCorruptedRetype(input: {
 	if (!blocks.length) return undefined;
 	const sources: Array<{ path: string; lines: string[] }> = [{ path: input.absolutePath, lines: splitDisplayLines(input.currentContent) }];
 	for (const path of input.candidatePaths.slice(-MAX_SOURCES)) {
-		if (path === input.absolutePath) continue;
+		if (fileKey(path) === fileKey(input.absolutePath)) continue;
 		try {
 			const raw = await readFile(path);
 			if (raw.length > MAX_SOURCE_BYTES) continue;

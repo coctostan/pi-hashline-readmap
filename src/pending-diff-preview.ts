@@ -3,7 +3,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { generateDiffString, normalizeToLF, findPhysicalTextSpans, replacePhysicalText, stripBom } from "./edit-diff.js";
 import { PhysicalLineBuffer } from "./physical-lines.js";
 import { applyHashlineEdits, type HashlineEditItem } from "./hashline.js";
-import { resolveToCwd } from "./path-utils.js";
+import { expandPath, findPath, resolveToCwd } from "./path-utils.js";
 import { replaceSymbol } from "./replace-symbol.js";
 import type { ServedLines } from "./served-lines.js";
 import { remapShiftedAnchors } from "./shifted-anchors.js";
@@ -36,8 +36,9 @@ function isInsidePath(parent: string, child: string): boolean {
 function resolveWorkspacePreviewPath(rawPath: unknown, cwd: string, allowMissing: boolean): { type: "ok"; path: string; existed: boolean } | { type: "skip"; reason: string } {
 	if (typeof rawPath !== "string" || rawPath.trim() === "") return { type: "skip", reason: "missing path" };
 	const workspace = realpathSync(cwd);
-	const explicitAbsolute = isAbsolute(rawPath);
-	const requested = resolve(workspace, rawPath);
+	const explicitAbsolute = isAbsolute(expandPath(rawPath));
+	// Only write takes a missing file, and it uses a path as written.
+	const requested = allowMissing ? resolveToCwd(rawPath, workspace) : findPath(rawPath, workspace).absolutePath;
 	if (existsSync(requested)) {
 		const realTarget = realpathSync(requested);
 		if (!explicitAbsolute && !isInsidePath(workspace, realTarget)) return { type: "skip", reason: "path outside workspace" };
@@ -204,7 +205,7 @@ export async function buildPendingEditPreviewData(input: PendingEditInput, cwd: 
 	let next = text;
 	if (families.has("anchor")) {
 		// Same pre-pass as execution: anchors made stale by an earlier edit are remapped or refused.
-		const shifted = remapShiftedAnchors({ served, path: resolveToCwd(input.path as string, cwd), currentLines: normalizeToLF(text).split("\n"), edits: edits as HashlineEditItem[] });
+		const shifted = remapShiftedAnchors({ served, path: findPath(input.path as string, cwd).absolutePath, currentLines: normalizeToLF(text).split("\n"), edits: edits as HashlineEditItem[] });
 		if (!shifted.ok) return skip("anchor predates an earlier edit that moved its line; execution refuses it");
 		const projected = applyAnchoredPreview(next, shifted.edits as AnchorEdit[]);
 		if (projected.type === "skip") return projected;

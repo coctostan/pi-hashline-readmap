@@ -3,7 +3,7 @@ import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { defineToolPromptMetadata } from "./tool-prompt-metadata.js";
 import { readdir, stat } from "node:fs/promises";
-import { resolveToCwd } from "./path-utils.js";
+import { findPath } from "./path-utils.js";
 import { buildPtcError } from "./ptc-value.js";
 import { packageFileUrl } from "./package-root.js";
 import { coerceObviousBase10Int } from "./coerce-obvious-int.js";
@@ -157,7 +157,7 @@ export function registerLsTool(pi: ExtensionAPI) {
       const normalized = normalizeToolParameters(LS_PARAMETERS, params);
       params = normalized.value as typeof params;
       const cwd: string = ctx?.cwd ?? process.cwd();
-      const targetPath = params.path ? resolveToCwd(params.path, cwd) : cwd;
+      const targetPath = params.path ? findPath(params.path, cwd).absolutePath : cwd;
       const limitCoerced = coerceObviousBase10Int(params.limit, "limit");
       if (!limitCoerced.ok) {
         return {
