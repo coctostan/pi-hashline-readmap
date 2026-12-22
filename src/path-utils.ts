@@ -1,4 +1,4 @@
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, statSync } from "node:fs";
 import * as os from "os";
 import { isAbsolute, relative, resolve as resolvePath, sep } from "path";
 import { fileURLToPath } from "node:url";
@@ -78,12 +78,13 @@ export function fileKey(absolutePath: string): string {
 	return process.platform === "darwin" ? absolutePath.normalize("NFC") : absolutePath;
 }
 
-/** Whether two paths reach one existing file: through links, or by a case or Unicode form the file system ignores. */
-export function isSameFile(a: string, b: string): boolean {
+/** Which file `absolutePath` reaches, the same through links and any spelling the file system takes; undefined when none. */
+export function fileId(absolutePath: string): string | undefined {
 	try {
-		return realpathSync.native(a) === realpathSync.native(b);
+		const { dev, ino } = statSync(absolutePath, { bigint: true });
+		return `${dev}:${ino}`;
 	} catch {
-		return false;
+		return undefined;
 	}
 }
 
