@@ -133,7 +133,7 @@ describe("read integration — combined output", () => {
 
 			const result = await callReadTool({ path: imagePath });
 
-			expect(getTextContent(result)).toContain("Read image file [image/png]");
+			expect(getTextContent(result)).toContain(`Read image file ${imagePath} [image/png]`);
 			expect(getTextContent(result)).not.toContain("LINE:HASH");
 		} finally {
 			rmSync(tempDir, { recursive: true, force: true });
