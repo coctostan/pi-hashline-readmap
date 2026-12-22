@@ -15,7 +15,7 @@ Find files recursively by name. Uses glob patterns by default, respects nested `
 
 ## Output and usage
 
-One path from the cwd per line: `find("*.ts", path: "src/readmap")` prints `src/readmap/mappers/go.ts`, not `mappers/go.ts`. An entry outside the cwd prints its absolute path, one starting with `@` or `~` prints behind `./` (read and edit would expand that prefix), and the cwd itself as `./`. Directories end with `/`. If results exceed `limit` or 50 KB, output says it was truncated.
+One path from the cwd per line: `find("*.ts", path: "src/readmap")` prints `src/readmap/mappers/go.ts`, not `mappers/go.ts`. An entry outside the cwd prints its absolute path, one starting with `~` prints behind `./` (read and edit would expand it), and the cwd itself as `./`. Directories end with `/`. If results exceed `limit` or 50 KB, output says it was truncated.
 Filtering and sorting happen before `limit`, so queries like largest/newest files work as expected.
 
 Use `find` for recursive file-name discovery, `ls` for one directory, and `grep` for file contents. A pattern with `/` is read from `path`, not from the cwd: with `path: "pkg"`, `src/*.ts` finds `pkg/src/b.ts`.

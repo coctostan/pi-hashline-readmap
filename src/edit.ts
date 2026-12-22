@@ -515,7 +515,7 @@ async function planSourceRemovals(input: {
 		if (!("move_lines" in edit)) continue;
 		const fromPath = crossFilePath(edit);
 		if (fromPath === undefined) continue;
-		const sourcePath = resolveToCwd(fromPath.replace(/^@/, ""), input.cwd);
+		const sourcePath = resolveToCwd(fromPath, input.cwd);
 		if (sourcePath === input.absolutePath) continue;
 		const entry = bySource.get(sourcePath) ?? { displayPath: fromPath, edits: [], ranges: [] };
 		entry.edits.push({ replace_lines: { start_anchor: edit.move_lines.start_anchor, end_anchor: edit.move_lines.end_anchor, new_text: "" } });
@@ -570,7 +570,7 @@ async function loadCopySources(
 		const fromPath = crossFilePath(edit);
 		if (fromPath === undefined) continue;
 		if (!fromPath || sources.has(fromPath)) continue;
-		const sourcePath = resolveToCwd(fromPath.replace(/^@/, ""), cwd);
+		const sourcePath = resolveToCwd(fromPath, cwd);
 		if (sourcePath === absolutePath) continue;
 		const loaded = await loadEditSource({ absolutePath: sourcePath, displayPath: fromPath, signal });
 		if (isEditErrorResult(loaded)) return loaded;
@@ -1209,8 +1209,7 @@ export function registerEditTool(pi: ExtensionAPI, options: EditToolOptions = {}
 			const parsed = normalized.value as HashlineParams;
 			const input = normalized.value as Record<string, unknown>;
 			await ensureHashInit();
-			const rawPath = parsed.path;
-			const path = rawPath.replace(/^@/, "");
+			const path = parsed.path;
 			const absolutePath = resolveToCwd(path, ctx.cwd);
 			throwIfAborted(signal);
 			try {
@@ -1223,7 +1222,7 @@ export function registerEditTool(pi: ExtensionAPI, options: EditToolOptions = {}
 					// Load first, so a missing file is reported as missing rather than as unread.
 					const loaded = await loadEditSource({ absolutePath, displayPath: path, signal });
 					if (isEditErrorResult(loaded)) return loaded;
-					const notRead = requireReadForAnchors(options, absolutePath, rawPath, requestedAnchorEdits.length + replaceSymbolEdits.length > 0);
+					const notRead = requireReadForAnchors(options, absolutePath, path, requestedAnchorEdits.length + replaceSymbolEdits.length > 0);
 					if (notRead) return notRead;
 					const { bom, originalEnding, originalNormalized, originalContent } = loaded;
 					const shifted = remapShiftedAnchors({ served: options.served, path: absolutePath, currentLines: originalNormalized.split("\n"), edits: requestedAnchorEdits });
