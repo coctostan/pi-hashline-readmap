@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.33.0] - 2026-12-22
+
+Pi 1.11.0 is now the one tested host, and the file tools resolve a path as its own do: as written first, then by the spellings a model can't see or type, such as the narrow no-break space in a macOS screenshot's name. `@src/a.ts` no longer means `src/a.ts`.
+
+### Added
+
+- A name no file has as written finds the file by Pi 1.11.0's other spellings, in its order: a narrow no-break space (U+202F) before AM/PM, decomposed accents (NFD), a curly apostrophe, then plain spaces for Unicode ones. Before, only the last was tried, and macOS itself takes both accent forms; for the others `read`, `edit` and its `from_path`, `ls`, `find` and `ast_search` answered not found, and `grep` printed its matches without anchors. `edit`'s result names the spelling found, and the terminal's file links and `edit` preview follow it. `write` tries no other spelling and creates the name as written (#380).
+- A `file://` URL opens its file in every file tool, `write` included (#380).
+
+### Changed
+
+- The extension is developed and tested against exactly one Pi host, Pi 1.11.0, which `package-lock.json` locks; Pi 1.9.0 is no longer tested. Peer ranges stay `"*"` (#378).
+- Breaking: a path is used as written, as Pi 1.11.0 uses it. A leading `@` is part of the name, so `@src/a.ts` no longer opens `src/a.ts`, and `@types/a.ts` opens that file where it answered not found. A Unicode space stays too: `write` creates `会議　メモ.md` under that name, where it put a plain space in it. A leading `~` still means the home folder (#379).
+- `edit`'s `from_path` is used as written, spaces at its ends included, where they were trimmed and could name another file; an empty one still means the edited file (#379).
+- `find` prints an entry starting with `@` as it is, `@scope/at.md`, where it put `./` before it; one starting with `~` keeps its `./` (#379).
+
+### Fixed
+
+- Anchors and freshness follow the file opened, whichever spelling named it: a file read by one spelling is edited by another, where that found no file or asked for a re-read, and a change by either marks the earlier read stale (#380).
+- A `copy_lines` or `move_lines` whose `from_path` names the edited file has its anchors checked as that file's: when an earlier edit moved their line and an identical one now sits at the old number, the call is refused, where it took that other line (#379).
+- A `move_lines` whose `from_path` reaches the edited file by a symlink or another letter case moves the lines within it, where the call hung with the move half written, and so does one by a hard link, where the moved lines were lost (#380).
+- The pending preview shows the change for a `~` path or a `file://` URL, where it showed none, and under a symlinked cwd a `../` path no longer previews a file other than the one the tool will change (#380).
+
 ## [0.32.0] - 2026-12-10
 
 Pi 1.9.0 is now the one tested host. The codemode docs describe tool discovery through Pi 1.9.0's `api()` and its `<codemode>` prompt section.
