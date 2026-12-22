@@ -230,11 +230,11 @@ try {
       getPromptGuidelines: name => registered.find(tool => tool.name === name)?.promptGuidelines ?? [],
     };
     const prepared = codemode.prepareLoadout(loadoutArgs);
-    // Pi's `codemode` system prompt section, from the tools as `getAllTools()` reports them.
+    // Pi's `codemode` system prompt section, from the tools as `getAllTools()` reports them, no namespace pending.
     const inlineBudget = SETTINGS_DEFAULTS.codemode.inlineBudget;
     const toolInfos = registered.map(tool => ({ ...tool, exposure: tool.exposure ?? "direct" }));
     const active = new Set(toolInfos.filter(tool => tool.exposure !== "deferred").map(tool => tool.name));
-    const section = createCodemodeSection(toolInfos, active, program.mode ?? "on", inlineBudget);
+    const section = createCodemodeSection(toolInfos, [], active, program.mode ?? "on", inlineBudget);
     const hidden = new Set(prepared.hiddenDeclarations ?? []);
     // Deferred tools stay callable from scripts but are not offered to the model until loaded.
     const modelTools = registered.filter(tool => active.has(tool.name) && !hidden.has(tool.name));
