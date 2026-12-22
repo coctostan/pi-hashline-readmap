@@ -41,9 +41,9 @@ describe("remapShiftedAnchors", () => {
     expect(remapShiftedAnchors({ served, path: "/f", currentLines: after, edits })).toEqual({ ok: true, edits, notes: [] });
   });
 
-  it("does not touch source anchors of a cross-file copy", () => {
+  it.each(["other.ts", "　"])("does not touch source anchors of a copy from '%s'", (from_path) => {
     const served = servedAfterWrite(before, after, [1, 3, 4, 5, 6]);
-    const edits = [{ copy_lines: { start_anchor: `3:${h("}")}`, end_anchor: `3:${h("}")}`, after_anchor: `1:${h("s")}`, from_path: "other.ts" } }];
+    const edits = [{ copy_lines: { start_anchor: `3:${h("}")}`, end_anchor: `3:${h("}")}`, after_anchor: `1:${h("s")}`, from_path } }];
     expect(remapShiftedAnchors({ served, path: "/f", currentLines: after, edits })).toEqual({ ok: true, edits, notes: [] });
   });
 

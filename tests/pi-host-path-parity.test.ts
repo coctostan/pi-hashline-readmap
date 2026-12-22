@@ -1,10 +1,9 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { selectCompatHost } from "../scripts/pi-compat-host.mjs";
-import { isFdAvailable } from "../src/find.js";
 import { buildPendingEditPreviewData, buildPendingWritePreviewData } from "../src/pending-diff-preview.js";
 import { isSgAvailable } from "../src/sg.js";
 
@@ -17,6 +16,8 @@ const FILES: Record<string, string> = {
   "both x.txt": 'opened = "plain-space of two";\n',
   "both　x.txt": 'opened = "wide-space of two";\n',
   "資料　集/inside.ts": 'export const opened = "wide-folder";\n',
+  "both dirs/plain.ts": 'export const opened = "plain-space folder";\n',
+  "both　dirs/wide.ts": 'export const opened = "wide-space folder";\n',
 };
 const NAMED = [
   ["@types/global.d.ts", "at-types"],
@@ -27,6 +28,8 @@ const NAMED = [
 const FOLDERS = [
   ["@types", "global.d.ts"],
   ["資料　集", "inside.ts"],
+  ["both dirs", "plain.ts"],
+  ["both　dirs", "wide.ts"],
 ] as const;
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), "pi-host-path-parity-")));
@@ -73,7 +76,7 @@ async function runOurs(name: string, params: object, cwd: string): Promise<any> 
   return result;
 }
 
-async function runPi(name: "Read" | "Write" | "Edit" | "Ls" | "Find" | "Grep", params: object, cwd: string): Promise<any> {
+async function runPi(name: "Read" | "Write" | "Edit" | "Ls" | "Grep", params: object, cwd: string): Promise<any> {
   return host[`create${name}ToolDefinition`](cwd).execute("pi", params, signal(), undefined, { cwd });
 }
 
@@ -84,7 +87,7 @@ describe("a path is used as written, as the selected Pi host's own tools use it"
     expect(textOf(await runOurs("read", { path }, cwd))).toContain(`"${opened}"`);
   });
 
-  it.each(["@types/new.d.ts", "@new/a.ts", "議　事.md", "both　x.txt"])("write creates %s and nothing else", async (path) => {
+  it.each(["@types/new.d.ts", "@new/a.ts", "議　事.md", "both x.txt", "both　x.txt"])("write creates %s and nothing else", async (path) => {
     const [cwd, piCwd] = [tree(), tree()];
     await runPi("Write", { path, content: "written\n" }, piCwd);
     await runOurs("write", { path, content: "written\n" }, cwd);
@@ -109,8 +112,11 @@ describe("a path is used as written, as the selected Pi host's own tools use it"
 
   it.each(FOLDERS)("find searches %s", async (path, entry) => {
     const cwd = tree();
-    // Pi's find downloads fd when it is missing; the literal below still holds without it.
-    if (isFdAvailable()) expect(textOf(await runPi("Find", { path, pattern: "*.ts" }, cwd)).trim()).toBe(entry);
+    // Pi's find needs fd, or downloads it: its operations seam shows the folder it picks without either.
+    const searched: string[] = [];
+    const operations = { exists: existsSync, glob: (_pattern: string, folder: string) => { searched.push(folder); return []; } };
+    await host.createFindToolDefinition(cwd, { operations }).execute("pi", { path, pattern: "*.ts" }, signal(), undefined, { cwd });
+    expect(searched).toEqual([join(cwd, path)]);
     const result = await runOurs("find", { path, pattern: "*.ts" }, cwd);
     expect(result.details.ptcValue.entries.map((item: any) => item.path)).toEqual([`${path}/${entry}`]);
   });
@@ -151,6 +157,17 @@ describe("a path is used as written where Pi has no counterpart", () => {
       expect(after[from_path]).toBe(kind === "move_lines" ? "" : FILES[from_path]);
       expect(after["types/global.d.ts"]).toBe(FILES["types/global.d.ts"]);
     }
+  });
+
+  it.each(["　edge.txt", "edge.txt　", " edge.txt"])("edit's copy_lines takes its lines from '%s', not from edge.txt", async (from_path) => {
+    const cwd = tree();
+    writeFileSync(join(cwd, from_path), "as named\n");
+    writeFileSync(join(cwd, "edge.txt"), "trimmed\n");
+    const anchorOf = async (path: string) => textOf(await runOurs("read", { path }, cwd)).match(/1:[0-9a-f]{3}/)![0];
+    const source = await anchorOf(from_path);
+    const after_anchor = await anchorOf("both x.txt");
+    await runOurs("edit", { path: "both x.txt", edits: [{ copy_lines: { from_path, start_anchor: source, end_anchor: source, after_anchor } }] }, cwd);
+    expect(filesIn(cwd)["both x.txt"]).toBe(FILES["both x.txt"] + "as named\n");
   });
 
   it.each(["　edge.txt", "edge.txt　", " edge.txt"])("edit's move_lines takes its lines from '%s', not from edge.txt", async (from_path) => {
