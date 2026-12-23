@@ -87,7 +87,7 @@ jobs:
           install_release() { # <repo> <tag> <archive name> <sha256>
             curl --fail --silent --show-error --location --retry 3 --output "$3.zip" "https://github.com/$1/releases/download/$2/$3.zip"
             echo "$4  $3.zip" | sha256sum -c
-            unzip -q "$3.zip" -d "$3"
+            7z x -bd "$3.zip" -o"$3"
             cygpath -w "$PWD/$3/$3" >> "$GITHUB_PATH"
           }
           install_release BurntSushi/ripgrep "$RG_VERSION" "ripgrep-$RG_VERSION-x86_64-pc-windows-msvc" "$RG_SHA256"
