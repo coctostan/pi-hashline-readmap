@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const writeFileMock = vi.fn(async () => undefined);
 const handleWriteFileMock = vi.fn(async () => undefined);
@@ -15,12 +15,14 @@ const unlinkMock = vi.fn(async () => undefined);
 const statMock = vi.fn(async () => ({ mode: 0o100600, nlink: 1 }));
 const lstatMock = vi.fn(async () => ({ isSymbolicLink: () => false }));
 const readlinkMock = vi.fn(async () => "");
+const realpathMock = vi.fn(async (path: string) => path);
 
 vi.mock("node:fs/promises", () => ({
   lstat: lstatMock,
   open: openMock,
   mkdir: mkdirMock,
   readlink: readlinkMock,
+  realpath: realpathMock,
   rename: renameMock,
   stat: statMock,
   unlink: unlinkMock,
@@ -56,5 +58,29 @@ describe("writeFileAtomically permissions", () => {
     const { writeFileAtomically } = await import("../src/fs-write.js");
     await expect(writeFileAtomically("/tmp/secret.txt", "secret\n")).rejects.toMatchObject({ code: "EXDEV" });
     expect(unlinkMock).toHaveBeenCalledWith(expect.stringMatching(/\.tmp-/));
+  });
+});
+
+// Drives the windows job hasn't got; the real renames are in tests/pi-host-windows-paths.test.ts.
+describe("writeFileAtomically on Windows", () => {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+  });
+  afterEach(() => { Object.defineProperty(process, "platform", platform); });
+
+  it("keeps the folder typed on a mapped drive, whose real path is the share's", async () => {
+    realpathMock.mockResolvedValueOnce("/server/share/secret.txt");
+    const { writeFileAtomically } = await import("../src/fs-write.js");
+    await writeFileAtomically("/drive/SECRET.TXT", "secret\n");
+    expect(renameMock).toHaveBeenCalledWith(expect.stringMatching(/^\/drive\/\.tmp-/), "/drive/secret.txt");
+  });
+
+  it("writes under the name typed on a drive that gives no real path", async () => {
+    realpathMock.mockRejectedValueOnce(Object.assign(new Error("EISDIR"), { code: "EISDIR" }));
+    const { writeFileAtomically } = await import("../src/fs-write.js");
+    await writeFileAtomically("/drive/SECRET.TXT", "secret\n");
+    expect(renameMock).toHaveBeenCalledWith(expect.stringMatching(/^\/drive\/\.tmp-/), "/drive/SECRET.TXT");
   });
 });
