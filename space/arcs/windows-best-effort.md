@@ -18,7 +18,7 @@ On native Windows, `read`, `write`, `edit`, `ls`, `find`, `grep` and `ast_search
 - [ ] 0.34.0 is released: the version is 0.34.0, its `[0.34.0]` CHANGELOG entry names the three Windows fixes and the best-effort support, and `pi-compatibility`, its `windows` job included, is green on the release commit (verified on GitHub Actions) — verified by `npm test -- tests/package-version.test.ts tests/package-changelog.test.ts` and `gh run list --workflow pi-compatibility.yml` on the release commit (ran at shape: `package.json` version `0.33.0`)
 
 ## Now
-Slice 3 (Path patterns find files on Windows) is active on `windows-best-effort/03-path-patterns`. Next action: push its cases red in the `windows` job, then build the rule in `src/find.ts`.
+Slice 3 (Path patterns find files on Windows) is stopped at review on `windows-best-effort/03-path-patterns` (wip `ee77637e`, its body the resume note), green in the `windows` job. Next action: `resume`, with the owner's answer to the stop below.
 
 ## Design
 - **Chosen:** three Windows-only branches, each where the rule already lives: `expandPath` in `src/path-utils.ts` takes Pi 1.11.0's drive-path rule (`normalizeWindowsShellPath`, `dist/utils/paths.js:90`, not exported) and `~\`, so every tool gets it; `src/find.ts` turns `\` into `/` in a pattern and, for one holding a slash, lists by `fd` and matches in Node, as its `regex` search and Pi's own `find` do; `writeFileAtomically` in `src/fs-write.ts` renames onto the name the disk holds. The `windows` job runs five named test files.
@@ -66,3 +66,10 @@ Slice 3 (Path patterns find files on Windows) is active on `windows-best-effort/
 - The trial, 2026-12-22: 74 of 108 calls on `windows-latest` matched Pi's own, three bugs behind the rest and the empty `find` results (run 51232487894, local branch `proto/windows-ci` `63d73544`).
 - Owner, 2026-12-22 (chat): support Windows as best effort; a failing `windows` job blocks the merge; copy Pi 1.11.0's behavior with nothing extra; ship as 0.34.0.
 - From pi-1-11-host's follow-ups, the drive paths; from pi-1-9-host (Pi 1.9.0 is the one tested host)'s, `find`'s backslash globs, seen twice (`af002368`).
+
+## Stops
+- slice 3 (Path patterns find files on Windows) · 2026-12-23 · open
+  why: a dependency change: matching patterns exactly as Pi does needs its matcher, `minimatch`; our `picomatch` misread number ranges, and the review found three more high mismatches in the fix
+  needs: whether `package.json` may take `minimatch` as a dependency
+  1. Add `minimatch` 11.0.13, the version Pi uses, for path patterns on Windows → swap it in on the branch, cut the hand-written range and escape rules, fix the two other findings, then land
+  2. Keep `picomatch` and correct the range rules by hand → fix stepped letters and negative padded numbers, leave ranges over 100,000 numbers as a kept high, fix the two other findings, then leave the PR for the owner to merge
