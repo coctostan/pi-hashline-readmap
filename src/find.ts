@@ -68,6 +68,11 @@ function normalizePath(p: string): string {
   return p.replace(/\\/g, "/");
 }
 
+/** `path` with a drive's letter in upper case: `c:/` and `C:/` are one drive. */
+function upperDrive(path: string): string {
+  return path.replace(/^[a-z]:/, (drive) => drive.toUpperCase());
+}
+
 /**
  * Load .gitignore at a specific directory and return an ignore instance.
  */
@@ -235,7 +240,8 @@ async function findWithFd(
   });
 }
 
-async function findWithFdRegex(
+/** Lists every entry by fd and matches in Node, so a listing is never cut short: a missing entry would read as no match. */
+async function findWithFdMatcher(
   searchPath: string,
   matcher: (relPath: string) => boolean,
   type: "file" | "dir" | "any",
@@ -255,7 +261,7 @@ async function findWithFdRegex(
     else if (type === "dir") args.push("--type", "d");
     if (maxDepth !== undefined) args.push("--max-depth", String(maxDepth));
     args.push(".");
-    execFile("fd", args, { maxBuffer: 10 * 1024 * 1024, cwd: searchPath }, (err, stdout, _stderr) => {
+    execFile("fd", args, { maxBuffer: Infinity, cwd: searchPath }, (err, stdout, _stderr) => {
       if (err && !stdout) {
         if ((err as any).code === 1) return resolve_([]);
         return reject(err);
@@ -507,10 +513,11 @@ export function registerFindTool(pi: ExtensionAPI) {
       const showFdHint = !useFd && !_testable.fdHintShown;
       if (showFdHint) _testable.fdHintShown = true;
 
-      // Pi's glob rules off Windows: a leading ./ is dropped, a pattern with / matches the path from the
-      // search root (an absolute one as given), and an all-lowercase pattern ignores case.
+      // Pi's glob rules: on Windows \ separates folders as / does, a leading ./ is dropped, a pattern with /
+      // matches the path from the search root (an absolute one as given), and an all-lowercase pattern ignores case.
       // Unlike Pi, a bare ./ is kept rather than emptied.
-      const globPattern = pattern.replace(/^(?:\.\/)+(?=.)/, "");
+      const onWindows = process.platform === "win32";
+      const globPattern = (onWindows ? pattern.replaceAll("\\", "/") : pattern).replace(/^(?:\.\/)+(?=.)/, "");
       const ignoreCase = globPattern === globPattern.toLowerCase();
       const nameOf = (relPath: string) => relPath.slice(relPath.lastIndexOf("/") + 1);
       let matcher: (relPath: string) => boolean;
@@ -543,16 +550,24 @@ export function registerFindTool(pi: ExtensionAPI) {
           matcher = (relPath: string) => isMatch(nameOf(relPath));
         } else {
           // fd's src/** excludes src itself; picomatch's includes it.
-          const isMatch = picomatch(globPattern.replace(/\/\*\*$/, "/**/*"), { dot: true, nocase: ignoreCase });
+          let pathGlob = globPattern.replace(/\/\*\*$/, "/**/*");
+          let options: Record<string, boolean> = { dot: true, nocase: ignoreCase };
+          if (onWindows) {
+            // As Pi's minimatch reads it there: ( ) and + are literal, [!a] negates, [id] is only a class, // is one /.
+            pathGlob = upperDrive(pathGlob).replace(/(?<=.)\/+/g, "/").replace(/[()+]/g, "\\$&");
+            options = { ...options, noextglob: true, posix: true, literalBrackets: false };
+          }
+          const isMatch = picomatch(pathGlob, options);
           matcher = isAbsolute(globPattern)
-            ? (relPath: string) => isMatch(normalizePath(join(searchPath, relPath)))
+            ? (relPath: string) => isMatch(upperDrive(normalizePath(join(searchPath, relPath))))
             : isMatch;
         }
       }
       let allEntries: FindEntry[];
       if (useFd) {
-        allEntries = params.regex
-          ? await findWithFdRegex(searchPath, matcher, type, params.maxDepth)
+        // fd before 10.5.1 matches no --full-path glob on Windows, so Node matches a path pattern there, as in Pi.
+        allEntries = params.regex || (onWindows && globPattern.includes("/"))
+          ? await findWithFdMatcher(searchPath, matcher, type, params.maxDepth)
           : await findWithFd(searchPath, globPattern, ignoreCase, type, params.maxDepth);
       } else {
         allEntries = await findWithNodeFallback(searchPath, matcher, type, params.maxDepth);
