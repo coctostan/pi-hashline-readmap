@@ -264,7 +264,7 @@ async function findWithFdMatcher(
     const take = (line: string) => {
       if (!line) return;
       listed = true;
-      let relPath = normalizePath(line.trim());
+      let relPath = normalizePath(line);
       if (relPath.startsWith("./")) relPath = relPath.slice(2);
       const hadTrailingSlash = relPath.endsWith("/");
       if (hadTrailingSlash) relPath = relPath.slice(0, -1);

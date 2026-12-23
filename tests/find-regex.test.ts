@@ -132,6 +132,9 @@ describe.skipIf(process.platform === "win32")("find regex by fd", () => {
     installFakeFd(listing(`./prefix${character}a.ts`));
     expect(await find("^a\\.ts$")).toEqual([]);
     expect(await find("^prefix")).toEqual([{ path: `prefix${character}a.ts`, type: "file" }]);
+    installFakeFd(listing(`./a.ts${character}`));
+    expect(await find("^a\\.ts$")).toEqual([]);
+    expect(await find("^a")).toEqual([{ path: `a.ts${character}`, type: "file" }]);
   });
 
   it("joins a name fd prints in two parts, and keeps a last one with no newline", async () => {

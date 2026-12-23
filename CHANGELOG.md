@@ -8,7 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
-- A `regex` `find` that runs `fd` keeps a file's name whole when it holds a carriage return or a Unicode line or paragraph separator. 0.34.0 split such a name, listing files that don't exist and missing the real one (#388).
+- A `regex` `find` that runs `fd` keeps a file's name whole when it holds a carriage return or a Unicode line or paragraph separator. 0.34.0 split such a name, listing files that don't exist and missing the real one. One of these, or a space, at a name's end is now kept too, where every version dropped it (#388).
+
 ## [0.34.0] - 2026-12-23
 
 Native Windows is now supported as best effort, and there the file tools open, create and find the files Pi 1.11.0's own tools do: a path written as Git Bash writes it works, `find` takes a pattern with a slash, and a changed file keeps the letter case of its name.
