@@ -67,7 +67,8 @@ function containsDiagnostics(text: string): boolean {
 
 function isSafeLiteralShellTarget(target: string): boolean {
   if (/[$`*?{}()[\]]/.test(target)) return false;
-  if (target.includes("~")) return false;
+  // Bash expands a ~ only at a word's start; Windows' short names hold one inside (RUNNER~1).
+  if (process.platform === "win32" ? target.startsWith("~") : target.includes("~")) return false;
   if (target.startsWith("-")) return false;
   return true;
 }
