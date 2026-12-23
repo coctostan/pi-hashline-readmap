@@ -64,3 +64,44 @@ jobs:
         run: |
           npm test
           npm run typecheck
+  # Windows is best effort: the file-tool tests run here, not the full suite (space/decisions/0011-windows-best-effort.md).
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install rg and fd
+        env:
+          RG_VERSION: "15.1.0"
+          RG_SHA256: "124510b94b6baa3380d051fdf4650eaa80a302c876d611e9dba0b2e18d87493a"
+          FD_VERSION: "10.5.2"
+          FD_SHA256: "7edac75ef96b7e9a01ebb251a21ee86ea365a09adcfb865f1ec3346a906153b6"
+        run: |
+          cd "$RUNNER_TEMP"
+          install_release() { # <repo> <tag> <archive name> <sha256>
+            curl --fail --silent --show-error --location --retry 3 --output "$3.zip" "https://github.com/$1/releases/download/$2/$3.zip"
+            echo "$4  $3.zip" | sha256sum -c
+            7z x -bd "$3.zip" -o"$3"
+            cygpath -w "$PWD/$3/$3" >> "$GITHUB_PATH"
+          }
+          install_release BurntSushi/ripgrep "$RG_VERSION" "ripgrep-$RG_VERSION-x86_64-pc-windows-msvc" "$RG_SHA256"
+          install_release sharkdp/fd "v$FD_VERSION" "fd-v$FD_VERSION-x86_64-pc-windows-msvc" "$FD_SHA256"
+      - name: Install locked development dependencies
+        run: |
+          rg --version
+          fd --version
+          npm ci
+      - name: Verify the file tools on Windows
+        run: >
+          npm test -- --reporter=verbose
+          tests/pi-host-windows-paths.test.ts
+          tests/pi-host-path-parity.test.ts
+          tests/path-spelling-anchors.test.ts
+          tests/find-path-pattern.test.ts
+          tests/find-cwd-paths.test.ts

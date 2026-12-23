@@ -1,6 +1,6 @@
 import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { resetCapabilitiesCache, setCapabilities } from "@earendil-works/pi-tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -193,7 +193,7 @@ describe("from_path by another spelling", () => {
   it.each([
     ["another spelling", SHOT, (_dir: string) => TYPED],
     ["its composed form", DECOMPOSED, (_dir: string) => COMPOSED],
-    ["an absolute path through ..", SHOT, (dir: string) => `${dir}/../${dir.split("/").pop()}/${SHOT}`],
+    ["an absolute path through ..", SHOT, (dir: string) => `${dir}/../${basename(dir)}/${SHOT}`],
   ])("naming the edited file by %s moves lines within it", async (_label, name, fromPath) => {
     const s = session({ [name]: "a\nb\nc\n" });
     await s.read(name);
@@ -253,7 +253,8 @@ describe("two files whose names differ only in Unicode form, on a macOS mount th
     expect(s.files()).toMatchObject({ [DECOMPOSED]: "b\nc\n", [COMPOSED]: "a\nb\n" });
   });
 
-  it.runIf(keepsApart)("share neither anchors nor freshness, a deletion included", async () => {
+  // Not on Windows: Pi's bash looks for /usr/bin/bash there once the platform reads darwin.
+  it.runIf(keepsApart && process.platform !== "win32")("share neither anchors nor freshness, a deletion included", async () => {
     const s = twoFiles();
     const read = await s.read(DECOMPOSED);
     expect((await s.edit(COMPOSED, setLine(1, "a", "A"))).details.ptcValue.error.code).toBe("file-not-read");
@@ -278,7 +279,8 @@ describe("the pending preview shows the file the tool will change", () => {
 
   it("by ~ and by a file URL, outside the workspace too", async () => {
     const [home, dir] = [folder(), folder()];
-    vi.stubEnv("HOME", home);
+    // Windows names the home folder by USERPROFILE.
+    for (const name of ["HOME", "USERPROFILE"]) vi.stubEnv(name, home);
     writeFileSync(join(home, "a.txt"), "a\n");
     for (const path of ["~/a.txt", pathToFileURL(join(home, "a.txt")).href]) {
       expect(await buildPendingEditPreviewData({ path, edits }, dir)).toMatchObject({ type: "ok", data: { filePath: join(home, "a.txt") } });

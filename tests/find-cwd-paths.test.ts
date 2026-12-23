@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { _testable, isFdAvailable, registerFindTool } from "../src/find.js";
 
@@ -69,7 +69,7 @@ describe.each([
 
   it("gives an absolute path to an entry outside the cwd", async () => {
     setFd();
-    const expected = join(outside, "far.ts");
+    const expected = join(outside, "far.ts").split(sep).join("/");
     const { lines, paths } = await find({ pattern: "*.ts", path: "../outside" });
     expect(lines).toEqual([expected]);
     expect(paths).toEqual([expected]);
@@ -82,17 +82,20 @@ describe.each([
     expect(paths).toEqual(["pkg/sub"]);
   });
 
-  it.each([
-    ["an @ entry as it is", "@scope", "at.md", "@scope/at.md"],
-    ["a ~ entry behind ./, since read/edit expand a leading ~", "./~", "tilde.md", "./~/tilde.md"],
-  ])("names %s", async (_name, root, pattern, expected) => {
+  async function namesEntry(root: string, pattern: string, expected: string) {
     setFd();
     for (const path of [undefined, root]) {
       const { lines, paths } = await find({ pattern, ...(path ? { path } : {}) });
       expect(lines).toEqual([expected]);
       expect(paths).toEqual([expected]);
     }
-  });
+  }
+
+  it("names an @ entry as it is", () => namesEntry("@scope", "at.md", "@scope/at.md"));
+
+  // Known to fail on Windows until windows-best-effort (Windows paths work as Pi's do)'s slice 2 (Drive paths open the right file).
+  it.skipIf(process.platform === "win32")("names a ~ entry behind ./, since read/edit expand a leading ~", () =>
+    namesEntry("./~", "tilde.md", "./~/tilde.md"));
 
   it("names the cwd itself `.` when a parent root finds it", async () => {
     setFd();

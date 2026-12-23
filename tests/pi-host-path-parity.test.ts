@@ -1,12 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { selectCompatHost } from "../scripts/pi-compat-host.mjs";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPendingEditPreviewData, buildPendingWritePreviewData } from "../src/pending-diff-preview.js";
 import { isSgAvailable } from "../src/sg.js";
+import { filesIn, host, ours, runOurs, runPi, signal, textOf, tree as treeOf } from "./helpers/pi-host-tools.js";
 
+const onWindows = process.platform === "win32";
 // Each file's content names it, so a result shows which file a tool opened.
 const FILES: Record<string, string> = {
   "@types/global.d.ts": 'export const opened = "at-types";\n',
@@ -32,54 +32,8 @@ const FOLDERS = [
   ["both　dirs", "wide.ts"],
 ] as const;
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "pi-host-path-parity-")));
-let host: any;
-let ours: Map<string, { definition: any }>;
-let trees = 0;
-
-beforeAll(async () => {
-  host = await import(pathToFileURL(join(selectCompatHost().host, "dist/index.js")).href);
-  const cwd = join(base, "load");
-  const agentDir = join(base, "agent");
-  mkdirSync(cwd);
-  mkdirSync(agentDir);
-  // The checkout's source explicitly: a repo dist/ must not be tested instead.
-  const loaded = await host.discoverAndLoadExtensions([resolve(process.cwd(), "index.ts")], cwd, agentDir);
-  expect(loaded.errors).toEqual([]);
-  ours = loaded.extensions[0].tools;
-}, 60_000);
+const tree = (files = FILES) => treeOf(files);
 afterEach(() => vi.unstubAllEnvs());
-afterAll(() => rmSync(base, { recursive: true, force: true }));
-
-function tree(files = FILES): string {
-  const cwd = join(base, `tree-${trees++}`);
-  for (const [name, content] of Object.entries(files)) {
-    mkdirSync(dirname(join(cwd, name)), { recursive: true });
-    writeFileSync(join(cwd, name), content);
-  }
-  return cwd;
-}
-
-function filesIn(cwd: string): Record<string, string> {
-  return Object.fromEntries(readdirSync(cwd, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name))
-    .map((path) => [path.slice(cwd.length + 1), readFileSync(path, "utf8")]));
-}
-
-const textOf = (result: any): string => result.content.map((item: any) => item.text ?? "").join("\n");
-const signal = () => new AbortController().signal;
-
-async function runOurs(name: string, params: object, cwd: string): Promise<any> {
-  const result = await ours.get(name)!.definition.execute("ours", params, signal(), undefined, { cwd });
-  expect(result.isError, textOf(result)).not.toBe(true);
-  return result;
-}
-
-async function runPi(name: "Read" | "Write" | "Edit" | "Ls" | "Grep", params: object, cwd: string): Promise<any> {
-  return host[`create${name}ToolDefinition`](cwd).execute("pi", params, signal(), undefined, { cwd });
-}
-
 /** The folders Pi's find searches: it needs fd, or downloads it, so its operations seam shows the pick without either. */
 async function folderPiFinds(path: string, cwd: string): Promise<string[]> {
   const searched: string[] = [];
@@ -134,7 +88,8 @@ describe("a path is used as written, as the selected Pi host's own tools use it"
 
   it("expands ~ to the home folder", async () => {
     const home = tree();
-    vi.stubEnv("HOME", home);
+    // Windows names the home folder by USERPROFILE.
+    for (const name of ["HOME", "USERPROFILE"]) vi.stubEnv(name, home);
     const cwd = tree();
     writeFileSync(join(home, "only-home.txt"), "at home\n");
     expect(textOf(await runPi("Read", { path: "~/only-home.txt" }, cwd))).toContain("at home");
@@ -202,13 +157,15 @@ const SHOT = "Shot 1.02\u202FPM.txt";
 const CAFE = "cafe\u0301.txt";
 const LECRAN = "L\u2019e\u0301cran.txt";
 const PLAIN = "plain name.txt";
+// Windows forbids ? in a name.
+const [URL_CHARACTERS, URL_ENCODED] = onWindows ? ["50% #1.txt", "50%25%20%231.txt"] : ["50% #1?.txt", "50%25%20%231%3F.txt"];
 const SPELLED: Record<string, string> = {
   [SHOT]: 'opened = "narrow-space";\n',
   [CAFE]: 'opened = "decomposed";\n',
   [LECRAN]: 'opened = "curly-and-decomposed";\n',
   [PLAIN]: 'opened = "plain-name";\n',
   "4.05\u202Fam.txt": 'opened = "lower-case";\n',
-  "50% #1?.txt": 'opened = "url-characters";\n',
+  [URL_CHARACTERS]: 'opened = "url-characters";\n',
   "Dir\u202FPM.d/inside.ts": 'export const opened = "narrow-folder";\n',
   // Two spellings of one typed name, neither as typed: Pi's order takes the narrow space, then the curly apostrophe.
   "it's 2\u202FPM.txt": 'opened = "narrow of two";\n',
@@ -231,7 +188,7 @@ const TYPED = [
 /** The same through a file URL in the tree: the encoded name, and the file it opens. */
 const URLS = [
   ["plain%20name.txt", PLAIN],
-  ["50%25%20%231%3F.txt", "50% #1?.txt"],
+  [URL_ENCODED, URL_CHARACTERS],
   ["Shot%201.02%20PM.txt", SHOT],
   ["L'%C3%A9cran.txt", LECRAN],
 ] as const;
@@ -301,11 +258,18 @@ describe("a name no file has as written finds the file the selected Pi host's ow
     expect(result.details.ptcValue.error.code).toBe("file-not-found");
   });
 
-  it("a file where the typed name has a folder ends the lookup", async () => {
+  // Windows reports such a path as missing (ENOENT), so there the lookup goes on: the next test.
+  it.skipIf(onWindows)("a file where the typed name has a folder ends the lookup", async () => {
     const cwd = tree({ "it's": "a file\n", "it\u2019s/inside.ts": "not reached\n" });
     await expect(runPi("Read", { path: "it's/inside.ts" }, cwd)).rejects.toThrow("ENOTDIR");
     const result = await ours.get("read")!.definition.execute("ours", { path: "it's/inside.ts" }, signal(), undefined, { cwd });
     expect(result.details.ptcValue.error.details.fsCode).toBe("ENOTDIR");
+  });
+
+  it.runIf(onWindows)("a file where the typed name has a folder reads as no such name on Windows", async () => {
+    const cwd = tree({ "it's": "a file\n", "it\u2019s/inside.ts": "reached\n" });
+    expect(textOf(await runPi("Read", { path: "it's/inside.ts" }, cwd))).toContain("reached");
+    expect(textOf(await runOurs("read", { path: "it's/inside.ts" }, cwd))).toContain("reached");
   });
 
   it.each(["Shot 1.02\u202FPM.png", "Shot 1.02\u202FPM.bin"])("read shows the image %j, naming the spelling found", async (name) => {

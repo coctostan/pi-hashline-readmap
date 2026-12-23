@@ -91,7 +91,7 @@ npm run typecheck
 
 ### Host compatibility
 
-The extension is tested against one host: the Pi version `package-lock.json` locks, named in README.md ([ruling 0005](space/decisions/0005-one-tested-host.md)). `npm test` and `npm run typecheck` run against it, and so does `.github/workflows/pi-compatibility.yml`, whose npm 11/12 matrix retains both packing-output contracts. CI provisions no second Pi.
+The extension is tested against one host: the Pi version `package-lock.json` locks, named in README.md ([ruling 0005](space/decisions/0005-one-tested-host.md)). `npm test` and `npm run typecheck` run against it, and so does `.github/workflows/pi-compatibility.yml`, whose npm 11/12 matrix retains both packing-output contracts. Its `windows` job runs the file-tool tests the workflow names on `windows-latest`, and a failure there blocks a merge ([ruling 0011](space/decisions/0011-windows-best-effort.md)). CI provisions no second Pi.
 
 To try a newer Pi before the lock moves, point `PI_COMPAT_HOST` at its `pi-coding-agent` directory: the host tests then run against that install and expect its own version. Unset, it selects the locked host. Pin the complete Pi dependency graph, since its internal caret ranges otherwise permit mixed releases; no global Pi, provider, or credentials are needed:
 

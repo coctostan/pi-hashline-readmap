@@ -18,6 +18,8 @@ pi install npm:pi-hashline-readmap
 
 Requires Pi extension support and Node.js 22.19 or newer. After installing or updating, run `/reload` or restart Pi; a new session keeps the old code.
 
+Native Windows is supported as best effort: the file-tool tests run there in CI, and other problems are fixed as they are reported.
+
 ### Validated compatibility baseline
 
 Development, schema validation, and extension-load testing use the exact Pi version resolved by `package-lock.json`, currently Pi 1.11.0, with TypeBox 1.3.27. Pi provides `@earendil-works/pi-coding-agent`, `@earendil-works/pi-tui`, and `typebox` to loaded extensions, so those host-bundled packages intentionally retain `"*"` peer ranges; the development dependencies and lockfile record the versions validated by this repository.
@@ -32,7 +34,7 @@ npm run typecheck
 
 The suite runs against one tested host, the locked Pi above, and exercises its real tool pipeline as well as extension loading: through the host's loader, wrapper, agent-core pipeline, and `ExtensionRunner`, it checks required-null rejection, `structuredContent` passthrough, and real codemode scripts. [Compatibility CI](https://github.com/coctostan/pi-hashline-readmap/actions/workflows/pi-compatibility.yml) runs the suite and typecheck on that host, with an npm 11/12 matrix verifying both array and keyed-object `npm pack --json` output. To try a newer Pi, point `PI_COMPAT_HOST` at its install; see [AGENTS.md](https://github.com/coctostan/pi-hashline-readmap/blob/main/AGENTS.md).
 
-The extension and the exact Pi host version resolved by `package-lock.json` share one Node.js engine baseline, currently Node.js 22.19 or newer. The loader compatibility test verifies that this package's `engines.node` declaration stays identical to the installed locked Pi host package's declaration.
+The loader compatibility test verifies that this package's `engines.node` declaration stays identical to the installed locked Pi host package's.
 
 To advance the compatibility baseline, update the Pi development dependency ranges in `package.json` and refresh `package-lock.json` with `npm install`, reviewing both changes together. Then run the focused compatibility test, the full `npm test` suite, and `npm run typecheck` before committing the update. Do not narrow the Pi-hosted wildcard peer ranges to encode the baseline.
 
