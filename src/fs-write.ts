@@ -1,6 +1,6 @@
-import { lstat, mkdir, open, readlink, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readlink, realpath, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { dirname, join, parse, resolve, sep } from "node:path";
+import { basename, dirname, join, parse, resolve, sep } from "node:path";
 
 export async function resolveMutationTargetPath(path: string): Promise<string> {
   const absolutePath = resolve(path);
@@ -49,6 +49,20 @@ export async function resolveMutationTargetPath(path: string): Promise<string> {
   return resolveFromParts(root, parts);
 }
 
+/** Where to rename a file that replaces `path`: on Windows a rename changes `a.ts` to the `A.TS` it is given, so there by the name the disk holds. */
+async function renameTarget(path: string): Promise<string> {
+  if (process.platform !== "win32") return path;
+  try {
+    // The folder stays as resolved: on a mapped drive the real path is the share's.
+    const named = join(dirname(path), basename(await realpath(path)));
+    // One file by both names, or another process just put a link at `path`, which leads to some other file's name.
+    const [byName, byPath] = await Promise.all([lstat(named), lstat(path)]);
+    return byName.ino === byPath.ino ? named : path;
+  } catch {
+    return path; // A new file has no real path, and some drives (a RAM disk) give none.
+  }
+}
+
 export async function writeFileAtomically(path: string, content: string): Promise<void> {
   const targetPath = await resolveMutationTargetPath(path);
 
@@ -86,7 +100,7 @@ export async function writeFileAtomically(path: string, content: string): Promis
     } finally {
       await tempHandle.close();
     }
-    await rename(tempPath, targetPath);
+    await rename(tempPath, await renameTarget(targetPath));
   } catch (error: unknown) {
     // Best-effort cleanup so write/chmod/rename failures leave no orphan temp (AC 12).
     await unlink(tempPath).catch(() => {});
