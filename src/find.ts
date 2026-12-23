@@ -268,7 +268,7 @@ async function findWithFdMatcher(
         if (relPath.startsWith("./")) relPath = relPath.slice(2);
         const hadTrailingSlash = relPath.endsWith("/");
         if (hadTrailingSlash) relPath = relPath.slice(0, -1);
-        if (!relPath) continue;
+        if (!relPath || relPath.startsWith("../")) continue;
         if (!matcher(relPath)) continue;
         if (type === "file") entries.push({ path: relPath, type: "file" });
         else if (type === "dir") entries.push({ path: relPath, type: "dir" });

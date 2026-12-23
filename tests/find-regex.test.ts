@@ -1,27 +1,24 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { resolve, dirname } from "node:path";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRequire, syncBuiltinESMExports } from "node:module";
 import { isFdAvailable, _testable } from "../src/find.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const fixturesDir = resolve(__dirname, "fixtures/find-basic");
 const _originalIsFdAvailable = isFdAvailable;
-const require = createRequire(import.meta.url);
-const childProcess = require("node:child_process");
-const originalExecFile = childProcess.execFile;
 
-function installExecFileMock(impl: any) {
-  const mock = vi.fn(impl);
-  childProcess.execFile = mock;
-  syncBuiltinESMExports();
-  return mock;
+/** Puts an fd on PATH that notes its arguments and runs `body`, so no installed fd is needed. */
+let fakeFdDir: string | undefined;
+function installFakeFd(body: string): () => string[] {
+  const dir = fakeFdDir = mkdtempSync(join(tmpdir(), "find-fake-fd-"));
+  writeFileSync(join(dir, "fd"), `#!/bin/sh\nprintf '%s\\n' "$@" > '${dir}/args'\n${body}\n`, { mode: 0o755 });
+  vi.stubEnv("PATH", `${dir}${delimiter}${process.env.PATH}`);
+  _testable.isFdAvailable = () => true;
+  return () => readFileSync(join(dir, "args"), "utf8").split("\n");
 }
-
-function restoreExecFileMock() {
-  childProcess.execFile = originalExecFile;
-  syncBuiltinESMExports();
-}
+const listing = (...names: string[]) => `cat <<'EOF'\n${names.join("\n")}\nEOF`;
 
 async function getFindTool() {
   const { registerFindTool } = await import("../src/find.js");
@@ -74,71 +71,37 @@ describe("find regex (fallback)", () => {
 });
 
 
-describe("find regex backend parity", () => {
+describe.skipIf(process.platform === "win32")("find regex by fd", () => {
   afterEach(() => {
-    vi.restoreAllMocks();
-    restoreExecFileMock();
+    vi.unstubAllEnvs();
     _testable.isFdAvailable = _originalIsFdAvailable;
+    if (fakeFdDir) rmSync(fakeFdDir, { recursive: true, force: true });
   });
 
-  it("returns identical regex results with fd mocked on or off", async () => {
-    const tool = await getFindTool();
+  const find = async (pattern: string) => {
+    const result = await (await getFindTool()).execute("tc", { pattern, regex: true }, new AbortController().signal, undefined, { cwd: fixturesDir });
+    return result.details.ptcValue.entries;
+  };
 
-    _testable.isFdAvailable = () => true;
-    const fdSpy = installExecFileMock(((
-      _cmd: string,
-      _args: string[],
-      _opts: unknown,
-      cb: (err: Error | null, stdout: string, stderr: string) => void,
-    ) => {
-      cb(null, "README.md\n.hidden-file\ndocs/guide.md\nsrc/app.ts\nsrc/utils/helper.ts\n", "");
-      return {} as any;
-    }) as any);
-    const withFd = await tool.execute(
-      "tc",
-      { pattern: "(app|helper)\\.ts$", regex: true },
-      new AbortController().signal,
-      undefined,
-      { cwd: fixturesDir },
-    );
-    restoreExecFileMock();
+  it("finds what it finds without fd", async () => {
+    installFakeFd(listing("./README.md", "./.hidden-file", "./docs/guide.md", "./src/app.ts", "./src/utils/helper.ts"));
+    const withFd = await find("(app|helper)\\.ts$");
     _testable.isFdAvailable = () => false;
-    const fallback = await tool.execute(
-      "tc",
-      { pattern: "(app|helper)\\.ts$", regex: true },
-      new AbortController().signal,
-      undefined,
-      { cwd: fixturesDir },
-    );
-
-    expect(withFd.details?.ptcValue.entries).toEqual(fallback.details?.ptcValue.entries);
+    expect(withFd).toEqual(await find("(app|helper)\\.ts$"));
+    expect(withFd).toHaveLength(2);
   });
 
-  it("does not pass --regex to fd even when regex: true", async () => {
-    _testable.isFdAvailable = () => true;
-    const spy = installExecFileMock(((
-      _cmd: string,
-      _args: string[],
-      _opts: unknown,
-      cb: (err: Error | null, stdout: string, stderr: string) => void,
-    ) => {
-      cb(null, "src/app.ts\nsrc/utils/helper.ts\n", "");
-      return {} as any;
-    }) as any);
+  it("matches the JavaScript regex itself rather than passing it to fd", async () => {
+    const args = installFakeFd(listing("./src/app.ts"));
+    await find("^app");
+    expect(args()).toContain("--hidden");
+    expect(args()).not.toContain("--regex");
+    expect(args()).not.toContain("^app");
+  });
 
-    const tool = await getFindTool();
-    await tool.execute(
-      "tc",
-      { pattern: "anything", regex: true },
-      new AbortController().signal,
-      undefined,
-      { cwd: fixturesDir },
-    );
-    expect(spy).toHaveBeenCalled();
-    for (const call of spy.mock.calls) {
-      const args = call[1] as string[];
-      expect(args).not.toContain("--regex");
-    }
+  it("finds a name that begins with two dots, but nothing outside the folder", async () => {
+    installFakeFd(listing("./..cache/in.ts", "./..\\outside.ts"));
+    expect(await find("\\.ts$")).toEqual([{ path: "..cache/in.ts", type: "file" }]);
   });
 });
 
