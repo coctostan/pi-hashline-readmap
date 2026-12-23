@@ -550,14 +550,14 @@ export function registerFindTool(pi: ExtensionAPI) {
           matcher = (relPath: string) => isMatch(nameOf(relPath));
         } else {
           // fd's src/** excludes src itself; picomatch's includes it.
-          let pathGlob = globPattern.replace(/\/\*\*$/, "/**/*");
-          let options: Record<string, boolean> = { dot: true, nocase: ignoreCase };
+          const pathGlob = globPattern.replace(/\/\*\*$/, "/**/*");
+          let isMatch: (path: string) => boolean = picomatch(pathGlob, { dot: true, nocase: ignoreCase });
           if (onWindows) {
             // As Pi's minimatch reads it there: ( ) and + are literal, [!a] negates, [id] is only a class, // is one /.
-            pathGlob = upperDrive(pathGlob).replace(/(?<=.)\/+/g, "/").replace(/[()+]/g, "\\$&");
-            options = { ...options, noextglob: true, posix: true, literalBrackets: false };
+            const asPiReads = upperDrive(pathGlob).replace(/(?<=.)\/+/g, "/").replace(/[()+]/g, "\\$&");
+            const re: RegExp = picomatch.makeRe(asPiReads, { dot: true, nocase: ignoreCase, posix: true, literalBrackets: false });
+            isMatch = (path) => re.test(path);
           }
-          const isMatch = picomatch(pathGlob, options);
           matcher = isAbsolute(globPattern)
             ? (relPath: string) => isMatch(upperDrive(normalizePath(join(searchPath, relPath))))
             : isMatch;

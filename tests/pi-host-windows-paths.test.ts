@@ -129,6 +129,7 @@ describe.runIf(process.platform === "win32").each([["with fd", true], ["without 
     ["naming (auth)", "app\\(auth)\\*.ts", ["app/(auth)/p.ts"]],
     ["naming +(i)", "app/+(i)/*.ts", ["app/+(i)/p.ts"]],
     ["with [id]", "app/[id]/*.ts", ["app/i/p.ts"]],
+    ["with [id] and no wildcard", "app/[id]/p.ts", ["app/i/p.ts"]],
     ["with [!a]", "app/[!a]/*.ts", ["app/i/p.ts"]],
     ["with [ix]+", "app/[ix]+/*.ts", ["app/x+/p.ts"]],
   ])("%s", async (_form, write, expected) => {
