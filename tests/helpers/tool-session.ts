@@ -1,13 +1,17 @@
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { afterAll } from "vitest";
 import init from "../../index.js";
 import { computeLineHash } from "../../src/hashline.js";
 
 export const h = (text: string) => computeLineHash(1, text);
 export const setLine = (line: number, old: string, new_text: string) => ({ set_line: { anchor: `${line}:${h(old)}`, new_text } });
-// Native, for Windows' long names: a short one (RUNNER~1) holds a ~, which a bash target may not.
-export const folder = () => realpathSync.native(mkdtempSync(join(tmpdir(), "tool-session-")));
+
+const base = realpathSync(mkdtempSync(join(tmpdir(), "tool-session-")));
+afterAll(() => rmSync(base, { recursive: true, force: true }));
+/** A new folder; its name's space and apostrophe hold a test's bash commands to quoting it. */
+export const folder = () => mkdtempSync(join(base, "it's a "));
 
 /** A session of the extension's tools, each call passing through its handlers as Pi's would. */
 export function session(files: Record<string, string>) {

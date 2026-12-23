@@ -4,7 +4,6 @@ import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { extractShellFileMutationTargets } from "../src/bash-command-state.js";
-import { isSgAvailable } from "../src/sg.js";
 import { filesIn, runOurs, runPi, textOf, tree } from "./helpers/pi-host-tools.js";
 import { h, session, setLine } from "./helpers/tool-session.js";
 
@@ -70,7 +69,7 @@ describe.runIf(process.platform === "win32")("on Windows a path reaches the file
       expect(filesIn(cwd)).toEqual(FILES);
     });
 
-    it.runIf(isSgAvailable())("ast_search searches its folder", async () => {
+    it("ast_search searches its folder", async () => {
       const cwd = tree(FILES);
       const result = await runOurs("ast_search", { path: write(cwd, "pkg/src"), pattern: "export const opened = $A", lang: "ts" }, cwd);
       expect(result.details.ptcValue.files.map((file: any) => file.path)).toEqual([join(cwd, "pkg/src/a.ts")]);
@@ -125,7 +124,6 @@ describe.runIf(process.platform === "win32")("on Windows a shell's path keeps an
     });
   });
 
-  // The temporary folder is the machine's own, so its name may hold a space or an apostrophe.
   const quoted = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
   it.each([
     ["the file by its path", (file: string, _folder: string) => `rm ${quoted(file)}`],
@@ -138,8 +136,17 @@ describe.runIf(process.platform === "win32")("on Windows a shell's path keeps an
     expect(s.isStale(read.id)).toBe(true);
   });
 
-  // Git Bash has neither (rm there: no such file), but Pi may run WSL's or Cygwin's bash, so no file is deleted here.
-  it.each(["/mnt/c/repo/a.ts", "/cygdrive/c/repo/a.ts"])("a bash command's %s is that drive's file", (path) => {
-    expect(extractShellFileMutationTargets(`rm ${path}`, "C:\\other")).toEqual(["C:\\repo\\a.ts"]);
+  // Git Bash has no /mnt/c or /cygdrive/c (rm there: no such file), but Pi may run WSL's or Cygwin's bash, so no file is deleted here.
+  it.each([
+    ["rm /mnt/c/repo/a.ts", "C:\\repo\\a.ts"],
+    ["rm /cygdrive/c/repo/a.ts", "C:\\repo\\a.ts"],
+    ["rm /c/RUNNER~1/a~1.ts", "C:\\RUNNER~1\\a~1.ts"],
+    ["cd /c/RUNNER~1 && rm a.ts", "C:\\RUNNER~1\\a.ts"],
+  ])("the bash command %j changes %s", (command, file) => {
+    expect(extractShellFileMutationTargets(command, "D:\\other")).toEqual([file]);
+  });
+
+  it.each(["rm ~/a.ts", "rm ~\\\\a.ts", "cd ~/repo && rm a.ts"])("the bash command %j names no file, its ~ unread", (command) => {
+    expect(extractShellFileMutationTargets(command, "D:\\other")).toEqual([]);
   });
 });
