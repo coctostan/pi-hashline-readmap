@@ -1,5 +1,6 @@
 import { lstat, mkdir, open, readlink, realpath, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import type { Stats } from "node:fs";
 import { basename, dirname, join, parse, resolve, sep } from "node:path";
 
 export async function resolveMutationTargetPath(path: string): Promise<string> {
@@ -49,18 +50,23 @@ export async function resolveMutationTargetPath(path: string): Promise<string> {
   return resolveFromParts(root, parts);
 }
 
-/** The name to rename onto: on Windows a rename changes `a.ts` to the `A.TS` it is given, so there the name the disk holds. */
-async function nameOnDisk(path: string): Promise<string> {
-  const typed = basename(path);
-  if (process.platform !== "win32") return typed;
-  // A new file has none, and some drives (a RAM disk) can't answer: the name typed.
-  return realpath(path).then((real) => basename(real), () => typed);
+/** Where to rename a file that replaces `path`: on Windows a rename changes `a.ts` to the `A.TS` it is given, so there by the name the disk holds. */
+async function renameTarget(path: string, existing: Stats | null): Promise<string> {
+  if (process.platform !== "win32" || !existing) return path;
+  try {
+    // The folder stays as resolved: on a mapped drive the real path is the share's.
+    const named = join(dirname(path), basename(await realpath(path)));
+    // A link another process just put at `path` leads to some other file's name.
+    return (await lstat(named)).ino === existing.ino ? named : path;
+  } catch {
+    return path; // Some drives (a RAM disk) give no real path.
+  }
 }
 
 export async function writeFileAtomically(path: string, content: string): Promise<void> {
   const targetPath = await resolveMutationTargetPath(path);
 
-  let existingStats: Awaited<ReturnType<typeof stat>> | null = null;
+  let existingStats: Stats | null = null;
   try {
     existingStats = await stat(targetPath);
   } catch (error: unknown) {
@@ -94,7 +100,7 @@ export async function writeFileAtomically(path: string, content: string): Promis
     } finally {
       await tempHandle.close();
     }
-    await rename(tempPath, join(dir, await nameOnDisk(targetPath)));
+    await rename(tempPath, await renameTarget(targetPath, existingStats));
   } catch (error: unknown) {
     // Best-effort cleanup so write/chmod/rename failures leave no orphan temp (AC 12).
     await unlink(tempPath).catch(() => {});

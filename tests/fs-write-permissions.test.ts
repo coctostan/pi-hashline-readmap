@@ -12,8 +12,8 @@ const openMock = vi.fn(async () => ({
 const renameMock = vi.fn(async () => undefined);
 const mkdirMock = vi.fn(async () => undefined);
 const unlinkMock = vi.fn(async () => undefined);
-const statMock = vi.fn(async () => ({ mode: 0o100600, nlink: 1 }));
-const lstatMock = vi.fn(async () => ({ isSymbolicLink: () => false }));
+const statMock = vi.fn(async () => ({ mode: 0o100600, nlink: 1, ino: 1 }));
+const lstatMock = vi.fn(async (_path: string) => ({ isSymbolicLink: () => false, ino: 1 }));
 const readlinkMock = vi.fn(async () => "");
 const realpathMock = vi.fn(async (path: string) => path);
 
@@ -37,8 +37,8 @@ describe("writeFileAtomically permissions", () => {
       chmod: handleChmodMock,
       close: handleCloseMock,
     });
-    statMock.mockResolvedValue({ mode: 0o100600, nlink: 1 });
-    lstatMock.mockResolvedValue({ isSymbolicLink: () => false });
+    statMock.mockResolvedValue({ mode: 0o100600, nlink: 1, ino: 1 });
+    lstatMock.mockResolvedValue({ isSymbolicLink: () => false, ino: 1 });
   });
 
   it("opens a secure temp file (wx, 0o600), writes, chmods to target mode, renames", async () => {
@@ -82,5 +82,13 @@ describe("writeFileAtomically on Windows", () => {
     const { writeFileAtomically } = await import("../src/fs-write.js");
     await writeFileAtomically("/drive/SECRET.TXT", "secret\n");
     expect(renameMock).toHaveBeenCalledWith(expect.stringMatching(/^\/drive\/\.tmp-/), "/drive/SECRET.TXT");
+  });
+
+  it("leaves another file alone when a link to one of its name appears at the path mid-write", async () => {
+    realpathMock.mockResolvedValueOnce("/elsewhere/b.ts");
+    lstatMock.mockImplementation(async (path) => ({ isSymbolicLink: () => false, ino: path.endsWith("b.ts") ? 2 : 1 }));
+    const { writeFileAtomically } = await import("../src/fs-write.js");
+    await writeFileAtomically("/drive/a.ts", "secret\n");
+    expect(renameMock).toHaveBeenCalledWith(expect.stringMatching(/\.tmp-/), expect.stringMatching(/a\.ts$/));
   });
 });
