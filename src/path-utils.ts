@@ -9,7 +9,7 @@ export function expandPath(filePath: string): string {
 	if (filePath.startsWith("~/")) return os.homedir() + filePath.slice(1);
 	if (!filePath.startsWith("file://")) return filePath;
 	try {
-		return fileURLToPath(filePath);
+		return fileURLToPath(filePath) + (process.platform === "win32" ? "x" : "");
 	} catch (cause) {
 		throw new Error(`Invalid file URL ${filePath}: ${(cause as Error).message}`, { cause });
 	}
