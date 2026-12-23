@@ -5,7 +5,8 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { withLegacyRequiredOrder } from "./typebox-schema-order.js";
 import { defineToolPromptMetadata } from "./tool-prompt-metadata.js";
 import { readdir, readFile, stat } from "node:fs/promises";
-import { execFileSync, execFile } from "node:child_process";
+import { execFileSync, execFile, spawn } from "node:child_process";
+import { createInterface } from "node:readline";
 import { resolve, relative, join, isAbsolute, sep } from "node:path";
 import { findPath, resolveToCwd } from "./path-utils.js";
 import * as findStat from "./find-stat.js";
@@ -235,7 +236,7 @@ async function findWithFd(
   });
 }
 
-/** Lists every entry by fd and matches in Node, so a listing is never cut short: a missing entry would read as no match. */
+/** Lists every entry by fd and matches in Node, keeping the matches alone: a tree's whole listing can be large. */
 async function findWithFdMatcher(
   searchPath: string,
   matcher: (relPath: string) => boolean,
@@ -256,25 +257,25 @@ async function findWithFdMatcher(
     else if (type === "dir") args.push("--type", "d");
     if (maxDepth !== undefined) args.push("--max-depth", String(maxDepth));
     args.push(".");
-    execFile("fd", args, { maxBuffer: Infinity, cwd: searchPath }, (err, stdout, _stderr) => {
-      if (err && !stdout) {
-        if ((err as any).code === 1) return resolve_([]);
-        return reject(err);
-      }
-      const lines = stdout.trim().split("\n").filter((l) => l.length > 0);
-      const entries: FindEntry[] = [];
-      for (const line of lines) {
-        let relPath = normalizePath(line.trim());
-        if (relPath.startsWith("./")) relPath = relPath.slice(2);
-        const hadTrailingSlash = relPath.endsWith("/");
-        if (hadTrailingSlash) relPath = relPath.slice(0, -1);
-        if (!relPath || relPath.startsWith("../")) continue;
-        if (!matcher(relPath)) continue;
-        if (type === "file") entries.push({ path: relPath, type: "file" });
-        else if (type === "dir") entries.push({ path: relPath, type: "dir" });
-        else if (hadTrailingSlash) entries.push({ path: relPath, type: "dir" });
-        else entries.push({ path: relPath, type: "file" });
-      }
+    const child = spawn("fd", args, { cwd: searchPath, stdio: ["ignore", "pipe", "pipe"] });
+    const entries: FindEntry[] = [];
+    let listed = false;
+    let stderr = "";
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    createInterface({ input: child.stdout }).on("line", (line) => {
+      listed = true;
+      let relPath = normalizePath(line.trim());
+      if (relPath.startsWith("./")) relPath = relPath.slice(2);
+      const hadTrailingSlash = relPath.endsWith("/");
+      if (hadTrailingSlash) relPath = relPath.slice(0, -1);
+      if (!relPath || relPath.startsWith("../")) return;
+      if (!matcher(relPath)) return;
+      entries.push({ path: relPath, type: type === "dir" || (type === "any" && hadTrailingSlash) ? "dir" : "file" });
+    });
+    child.on("error", reject);
+    child.on("close", (code, signal) => {
+      // As in Pi, an fd that failed with nothing listed is an error, not an empty answer; a killed one's listing is cut short.
+      if (signal || (code && !listed)) return reject(new Error(stderr.trim() || `fd ended with ${signal ?? `code ${code}`}`));
       entries.sort((a, b) => a.path.localeCompare(b.path));
       resolve_(entries);
     });

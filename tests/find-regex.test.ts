@@ -12,7 +12,7 @@ const _originalIsFdAvailable = isFdAvailable;
 /** Puts an fd on PATH that notes its arguments and runs `body`, so no installed fd is needed. */
 let fakeFdDir: string | undefined;
 function installFakeFd(body: string): () => string[] {
-  const dir = fakeFdDir = mkdtempSync(join(tmpdir(), "find-fake-fd-"));
+  const dir = fakeFdDir ??= mkdtempSync(join(tmpdir(), "find-fake-fd-"));
   writeFileSync(join(dir, "fd"), `#!/bin/sh\nprintf '%s\\n' "$@" > '${dir}/args'\n${body}\n`, { mode: 0o755 });
   vi.stubEnv("PATH", `${dir}${delimiter}${process.env.PATH}`);
   _testable.isFdAvailable = () => true;
@@ -76,10 +76,11 @@ describe.skipIf(process.platform === "win32")("find regex by fd", () => {
     vi.unstubAllEnvs();
     _testable.isFdAvailable = _originalIsFdAvailable;
     if (fakeFdDir) rmSync(fakeFdDir, { recursive: true, force: true });
+    fakeFdDir = undefined;
   });
 
-  const find = async (pattern: string) => {
-    const result = await (await getFindTool()).execute("tc", { pattern, regex: true }, new AbortController().signal, undefined, { cwd: fixturesDir });
+  const find = async (pattern: string, type?: "dir" | "any") => {
+    const result = await (await getFindTool()).execute("tc", { pattern, regex: true, type }, new AbortController().signal, undefined, { cwd: fixturesDir });
     return result.details.ptcValue.entries;
   };
 
@@ -97,6 +98,29 @@ describe.skipIf(process.platform === "win32")("find regex by fd", () => {
     expect(args()).toContain("--hidden");
     expect(args()).not.toContain("--regex");
     expect(args()).not.toContain("^app");
+  });
+
+  it("tells a folder from a file", async () => {
+    installFakeFd(listing("./src/", "./src/app.ts"));
+    expect(await find(".", "any")).toEqual([{ path: "src", type: "dir" }, { path: "src/app.ts", type: "file" }]);
+    // An older fd prints a folder without its slash.
+    installFakeFd(listing("./src"));
+    expect(await find(".", "dir")).toEqual([{ path: "src", type: "dir" }]);
+  });
+
+  it("finds a match listed after more than 10 MiB of other files", async () => {
+    installFakeFd(`yes ./src/deep/other.md | head -n 600000\n${listing("./src/app.ts")}`);
+    expect(await find("^app")).toEqual([{ path: "src/app.ts", type: "file" }]);
+  });
+
+  it("fails rather than answer from a listing cut short", async () => {
+    installFakeFd(`${listing("./src/app.ts")}\nkill -9 $$`);
+    await expect(find("^app")).rejects.toThrow("SIGKILL");
+  });
+
+  it("reports an fd that fails before listing anything", async () => {
+    installFakeFd("echo 'bad config' >&2; exit 1");
+    await expect(find("^app")).rejects.toThrow("bad config");
   });
 
   it("finds a name that begins with two dots, but nothing outside the folder", async () => {
