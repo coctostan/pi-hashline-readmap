@@ -6,7 +6,6 @@ import { withLegacyRequiredOrder } from "./typebox-schema-order.js";
 import { defineToolPromptMetadata } from "./tool-prompt-metadata.js";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { execFileSync, execFile, spawn } from "node:child_process";
-import { createInterface } from "node:readline";
 import { resolve, relative, join, isAbsolute, sep } from "node:path";
 import { findPath, resolveToCwd } from "./path-utils.js";
 import * as findStat from "./find-stat.js";
@@ -262,7 +261,8 @@ async function findWithFdMatcher(
     let listed = false;
     let stderr = "";
     child.stderr.on("data", (chunk) => { stderr += chunk; });
-    createInterface({ input: child.stdout }).on("line", (line) => {
+    const take = (line: string) => {
+      if (!line) return;
       listed = true;
       let relPath = normalizePath(line.trim());
       if (relPath.startsWith("./")) relPath = relPath.slice(2);
@@ -271,9 +271,17 @@ async function findWithFdMatcher(
       if (!relPath || relPath.startsWith("../")) return;
       if (!matcher(relPath)) return;
       entries.push({ path: relPath, type: type === "dir" || (type === "any" && hadTrailingSlash) ? "dir" : "file" });
+    };
+    // Split on \n alone: readline also ends a line at a \r, U+2028 or U+2029, which a file's name can hold.
+    let rest = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      const lines = (rest + chunk).split("\n");
+      rest = lines.pop()!;
+      lines.forEach(take);
     });
     child.on("error", reject);
     child.on("close", (code, signal) => {
+      take(rest);
       // As in Pi, an fd that failed with nothing listed is an error, not an empty answer; a killed one's listing is cut short.
       if (signal || (code && !listed)) return reject(new Error(stderr.trim() || `fd ended with ${signal ?? `code ${code}`}`));
       entries.sort((a, b) => a.path.localeCompare(b.path));

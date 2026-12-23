@@ -127,6 +127,17 @@ describe.skipIf(process.platform === "win32")("find regex by fd", () => {
     installFakeFd(listing("./..cache/in.ts", "./..\\outside.ts"));
     expect(await find("\\.ts$")).toEqual([{ path: "..cache/in.ts", type: "file" }]);
   });
+
+  it.each([["a carriage return", "\r"], ["a line separator", "\u2028"], ["a paragraph separator", "\u2029"]])("keeps a name whole that holds %s", async (_label, character) => {
+    installFakeFd(listing(`./prefix${character}a.ts`));
+    expect(await find("^a\\.ts$")).toEqual([]);
+    expect(await find("^prefix")).toEqual([{ path: `prefix${character}a.ts`, type: "file" }]);
+  });
+
+  it("joins a name fd prints in two parts, and keeps a last one with no newline", async () => {
+    installFakeFd("printf './caf\\303'; sleep 0.2; printf '\\251.ts\\n./last.ts'");
+    expect(await find("\\.ts$")).toEqual([{ path: "café.ts", type: "file" }, { path: "last.ts", type: "file" }]);
+  });
 });
 
 
