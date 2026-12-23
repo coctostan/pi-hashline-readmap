@@ -103,6 +103,30 @@ describe.runIf(process.platform === "win32")("on Windows a path reaches the file
   });
 });
 
+describe.runIf(process.platform === "win32")("on Windows a file keeps its name, as by the selected Pi host's own tools, when changed by", () => {
+  const files = { "src/a.ts": "old\n", "src/longfilename.ts": "old\n" };
+  it.each([
+    ["other capitals", "SRC/A.TS", { ...files, "src/a.ts": "new\n" }],
+    ["its short name", "src/LONGFI~1.TS", { ...files, "src/longfilename.ts": "new\n" }],
+  ])("%s", async (_label, path, expected) => {
+    const [edited, piEdited, written, piWritten] = [tree(files), tree(files), tree(files), tree(files)];
+    await runPi("Edit", { path, edits: [{ oldText: "old", newText: "new" }] }, piEdited);
+    await runPi("Write", { path, content: "new\n" }, piWritten);
+    expect([filesIn(piEdited), filesIn(piWritten)]).toEqual([expected, expected]);
+    await runOurs("edit", { path, edits: [{ replace: { old_text: "old", new_text: "new" } }] }, edited);
+    await runOurs("write", { path, content: "new\n" }, written);
+    expect({ edit: filesIn(edited), write: filesIn(written) }).toEqual({ edit: expected, write: expected });
+  });
+
+  it("write, which gives a new file the capitals typed", async () => {
+    const [cwd, piCwd] = [tree(files), tree(files)];
+    await runPi("Write", { path: "SRC/B.TS", content: "new\n" }, piCwd);
+    await runOurs("write", { path: "SRC/B.TS", content: "new\n" }, cwd);
+    expect(filesIn(cwd)).toEqual({ ...files, "src/B.TS": "new\n" });
+    expect(filesIn(cwd)).toEqual(filesIn(piCwd));
+  });
+});
+
 const PATTERN_FILES = Object.fromEntries([
   "src/a.ts", "src/.b.ts", "src/deep/a.ts", "pkg/src/a.ts", "Lib/x.ts", "..cache/a.ts",
   "app/(auth)/p.ts", "app/auth/p.ts", "app/[id]/p.ts", "app/i/p.ts", "app/x+/p.ts", "app/xx/p.ts", "app/+(i)/p.ts",
