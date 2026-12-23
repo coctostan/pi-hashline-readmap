@@ -4,6 +4,7 @@ import {
   normalizeCommandForContextHygiene,
   type ContextHygieneCommandKind,
 } from "./context-hygiene.ts";
+import { nativeDrivePath } from "./path-utils.ts";
 
 export type BashCommandStateKind =
   | "repo-status"
@@ -66,7 +67,8 @@ function containsDiagnostics(text: string): boolean {
 
 function isSafeLiteralShellTarget(target: string): boolean {
   if (/[$`*?{}()[\]]/.test(target)) return false;
-  if (target.includes("~")) return false;
+  // Bash expands a ~ only at a word's start; Windows' short names hold one inside (RUNNER~1).
+  if (process.platform === "win32" ? target.startsWith("~") : target.includes("~")) return false;
   if (target.startsWith("-")) return false;
   return true;
 }
@@ -74,8 +76,9 @@ function isSafeLiteralShellTarget(target: string): boolean {
 function normalizeShellTarget(target: string, cwd: string | undefined): string | undefined {
   if (!target || target === "/dev/null") return undefined;
   if (!isSafeLiteralShellTarget(target)) return undefined;
-  if (cwd === undefined) return path.isAbsolute(target) ? path.resolve(target) : undefined;
-  return path.resolve(cwd, target);
+  const file = nativeDrivePath(target);
+  if (cwd === undefined) return path.isAbsolute(file) ? path.resolve(file) : undefined;
+  return path.resolve(cwd, file);
 }
 
 function pushUniqueTarget(targets: string[], target: string | undefined): void {

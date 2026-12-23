@@ -1,16 +1,31 @@
 // Runs in the `windows` job of .github/workflows/pi-compatibility.yml: nothing off Windows takes these paths.
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
+import { extractShellFileMutationTargets } from "../src/bash-command-state.js";
 import { filesIn, runOurs, runPi, textOf, tree } from "./helpers/pi-host-tools.js";
+import { h, session, setLine } from "./helpers/tool-session.js";
 
 // Each file's content names it; the root's a.ts is what a lost folder name would reach.
 const FILES = {
   "pkg/src/a.ts": 'export const opened = "src";\n',
   "a.ts": 'export const opened = "root";\n',
 };
+/** `path` as a shell names it: `prefix`, the drive's letter, then the rest with `/`. */
+const onDrive = (prefix: string) => (cwd: string, path: string) => {
+  const full = join(cwd, path).replaceAll("\\", "/");
+  return `${prefix}/${full[0].toLowerCase()}${full.slice(2)}`;
+};
+const SHELL_FORMS = [
+  ["/c/", onDrive("")],
+  ["/mnt/c/", onDrive("/mnt")],
+  ["/cygdrive/c/", onDrive("/cygdrive")],
+  ["~\\", (cwd: string, path: string) => `~\\${relative(homedir(), join(cwd, path))}`],
+] as const;
 /** Each way a Windows model writes a path, from the path with `/` and its tree. */
 const FORMS = [
+  ...SHELL_FORMS,
   ["relative with /", (_cwd: string, path: string) => path],
   ["relative with \\", (_cwd: string, path: string) => path.replaceAll("/", "\\")],
   ["C:\\", (cwd: string, path: string) => join(cwd, path)],
@@ -54,6 +69,12 @@ describe.runIf(process.platform === "win32")("on Windows a path reaches the file
       expect(filesIn(cwd)).toEqual(FILES);
     });
 
+    it("ast_search searches its folder", async () => {
+      const cwd = tree(FILES);
+      const result = await runOurs("ast_search", { path: write(cwd, "pkg/src"), pattern: "export const opened = $A", lang: "ts" }, cwd);
+      expect(result.details.ptcValue.files.map((file: any) => file.path)).toEqual([join(cwd, "pkg/src/a.ts")]);
+    });
+
     it("edit changes it and nothing else", async () => {
       const [cwd, piCwd] = [tree(FILES), tree(FILES)];
       await runPi("Edit", { path: write(piCwd, "pkg/src/a.ts"), edits: [{ oldText: "opened", newText: "edited" }] }, piCwd);
@@ -79,5 +100,53 @@ describe.runIf(process.platform === "win32")("on Windows a path reaches the file
     await runOurs("edit", { path: "crlf.txt", edits: [{ set_line: { anchor, new_text: "2" } }] }, cwd);
     expect(filesIn(cwd)).toEqual({ "crlf.txt": "one\r\n2\r\nthree\r\n" });
     expect(filesIn(cwd)).toEqual(filesIn(piCwd));
+  });
+});
+
+describe.runIf(process.platform === "win32")("on Windows a shell's path keeps anchors and freshness on the file it names", () => {
+  describe.each(SHELL_FORMS)("%s", (_form, write) => {
+    it("edit by it takes the anchors of a read by name", async () => {
+      const s = session({ "a.txt": "a\nb\n" });
+      const read = await s.read("a.txt");
+      const edited = await s.edit(write(s.dir, "a.txt"), setLine(1, "a", "A"));
+      expect(edited.isError, edited.text).toBe(false);
+      expect(s.files()).toEqual({ "a.txt": "A\nb\n" });
+      expect(s.isStale(read.id)).toBe(true);
+    });
+
+    it("edit's from_path moves lines out of the file it names", async () => {
+      const s = session({ "a.txt": "a\nb\n", "to.txt": "x\n" });
+      await s.read("a.txt");
+      await s.read("to.txt");
+      const edited = await s.edit("to.txt", { move_lines: { from_path: write(s.dir, "a.txt"), start_anchor: `1:${h("a")}`, end_anchor: `1:${h("a")}`, after_anchor: `1:${h("x")}` } });
+      expect(edited.isError, edited.text).toBe(false);
+      expect(s.files()).toEqual({ "a.txt": "b\n", "to.txt": "x\na\n" });
+    });
+  });
+
+  const quoted = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
+  it.each([
+    ["the file by its path", (file: string, _folder: string) => `rm ${quoted(file)}`],
+    ["it by name after a cd", (_file: string, folder: string) => `cd ${quoted(folder)} && rm a.txt`],
+  ])("a bash command deleting %s marks its read stale", async (_label, command) => {
+    const s = session({ "a.txt": "a\n" });
+    const read = await s.read("a.txt");
+    await s.call("bash", { command: command(onDrive("")(s.dir, "a.txt"), onDrive("")(s.dir, "")) });
+    expect(s.files()).toEqual({});
+    expect(s.isStale(read.id)).toBe(true);
+  });
+
+  // Git Bash has no /mnt/c or /cygdrive/c (rm there: no such file), but Pi may run WSL's or Cygwin's bash, so no file is deleted here.
+  it.each([
+    ["rm /mnt/c/repo/a.ts", "C:\\repo\\a.ts"],
+    ["rm /cygdrive/c/repo/a.ts", "C:\\repo\\a.ts"],
+    ["rm /c/RUNNER~1/a~1.ts", "C:\\RUNNER~1\\a~1.ts"],
+    ["cd /c/RUNNER~1 && rm a.ts", "C:\\RUNNER~1\\a.ts"],
+  ])("the bash command %j changes %s", (command, file) => {
+    expect(extractShellFileMutationTargets(command, "D:\\other")).toEqual([file]);
+  });
+
+  it.each(["rm ~/a.ts", "rm ~\\\\a.ts", "cd ~/repo && rm a.ts"])("the bash command %j names no file, its ~ unread", (command) => {
+    expect(extractShellFileMutationTargets(command, "D:\\other")).toEqual([]);
   });
 });

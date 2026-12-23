@@ -3,11 +3,21 @@ import * as os from "os";
 import { isAbsolute, relative, resolve as resolvePath, sep } from "path";
 import { fileURLToPath } from "node:url";
 
-/** `filePath` with a leading ~ or a file:// URL expanded, otherwise as written. Throws on a malformed URL. */
+/**
+ * On Windows, a drive path as Git Bash, WSL or Cygwin writes it (`/c/`, `/mnt/c/`, `/cygdrive/c/`) in Windows' own form;
+ * any other as written. Pi 1.11.0's `normalizeWindowsShellPath`, which it doesn't export.
+ */
+export function nativeDrivePath(filePath: string, platform: NodeJS.Platform = process.platform): string {
+	if (platform !== "win32" || filePath.includes("\\")) return filePath;
+	const match = /^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/(.*))?$/i.exec(filePath);
+	return match ? `${match[1].toUpperCase()}:\\${(match[2] ?? "").replaceAll("/", "\\")}` : filePath;
+}
+
+/** `filePath` with a leading ~, a file:// URL or a shell's drive path on Windows expanded, otherwise as written. Throws on a malformed URL. */
 export function expandPath(filePath: string): string {
 	if (filePath === "~") return os.homedir();
-	if (filePath.startsWith("~/")) return os.homedir() + filePath.slice(1);
-	if (!filePath.startsWith("file://")) return filePath;
+	if (filePath.startsWith("~/") || (process.platform === "win32" && filePath.startsWith("~\\"))) return os.homedir() + filePath.slice(1);
+	if (!filePath.startsWith("file://")) return nativeDrivePath(filePath);
 	try {
 		return fileURLToPath(filePath);
 	} catch (cause) {

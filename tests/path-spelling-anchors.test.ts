@@ -1,14 +1,14 @@
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { resetCapabilitiesCache, setCapabilities } from "@earendil-works/pi-tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import init from "../index.js";
-import { computeLineHash, ensureHashInit } from "../src/hashline.js";
+import { ensureHashInit } from "../src/hashline.js";
 import { buildPendingEditPreviewData, buildPendingWritePreviewData } from "../src/pending-diff-preview.js";
 import { ServedLines } from "../src/served-lines.js";
 import { isSgAvailable } from "../src/sg.js";
+import { folder, h, session, setLine } from "./helpers/tool-session.js";
 
 beforeAll(async () => {
   await ensureHashInit();
@@ -23,48 +23,6 @@ const SHOT = "Shot 1.02\u202FPM.txt";
 const TYPED = "Shot 1.02 PM.txt";
 const DECOMPOSED = "cafe\u0301.txt";
 const COMPOSED = "caf\u00E9.txt";
-
-const h = (text: string) => computeLineHash(1, text);
-const folder = () => realpathSync(mkdtempSync(join(tmpdir(), "path-spelling-")));
-
-/** A session of the extension's tools, each call passing through its handlers as Pi's would. */
-function session(files: Record<string, string>) {
-  const dir = folder();
-  for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content);
-  const tools = new Map<string, any>();
-  const handlers: Record<string, Function> = {};
-  init({
-    registerTool: (definition: any) => void tools.set(definition.name, definition),
-    on: (event: string, handler: Function) => void (handlers[event] = handler),
-    events: { emit() {}, on() {} },
-  } as any);
-  const ctx = { cwd: dir, sessionManager: { getSessionId: () => "path-spelling", getSessionFile: () => undefined } };
-  const messages: any[] = [];
-  async function call(toolName: string, input: Record<string, unknown>) {
-    const toolCallId = `${toolName}-${messages.length}`;
-    await handlers.tool_call?.({ type: "tool_call", toolName, toolCallId, input }, ctx);
-    const result = await tools.get(toolName).execute(toolCallId, input, new AbortController().signal, undefined, ctx);
-    const event = { type: "tool_result", toolName, toolCallId, input, content: result.content, details: result.details, isError: result.isError === true };
-    const final = { ...result, ...await handlers.tool_result?.(event, ctx) };
-    messages.push({ role: "toolResult", toolCallId, toolName, content: final.content, details: final.details, isError: event.isError, timestamp: messages.length });
-    return { id: toolCallId, isError: event.isError, text: final.content.map((item: any) => item.text ?? "").join("\n"), details: result.details };
-  }
-  return {
-    dir,
-    call,
-    read: (path: string) => call("read", { path }),
-    edit: (path: string, ...edits: unknown[]) => call("edit", { path, edits }),
-    isStale: (id: string) => {
-      const shown = handlers.context({ type: "context", messages }, {})?.messages ?? messages;
-      return shown.find((message: any) => message.toolCallId === id).details.contextHygieneStale?.status === "stale";
-    },
-    callText: (toolName: string, args: object, context = {}) =>
-      tools.get(toolName).renderCall(args, { fg: (_: string, text: string) => text, bold: (text: string) => text }, { cwd: dir, ...context }).render(1000).join("\n"),
-    files: () => Object.fromEntries(readdirSync(dir).map((name) => [name, readFileSync(join(dir, name), "utf8")])),
-  };
-}
-
-const setLine = (line: number, old: string, new_text: string) => ({ set_line: { anchor: `${line}:${h(old)}`, new_text } });
 
 describe("anchors and freshness follow the file opened", () => {
   it.each([
