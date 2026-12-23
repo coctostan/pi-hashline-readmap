@@ -93,8 +93,7 @@ describe.each([
 
   it("names an @ entry as it is", () => namesEntry("@scope", "at.md", "@scope/at.md"));
 
-  // Known to fail on Windows until windows-best-effort (Windows paths work as Pi's do)'s slice 2 (Drive paths open the right file).
-  it.skipIf(process.platform === "win32")("names a ~ entry behind ./, since read/edit expand a leading ~", () =>
+  it("names a ~ entry behind ./, since read/edit expand a leading ~", () =>
     namesEntry("./~", "tilde.md", "./~/tilde.md"));
 
   it("names the cwd itself `.` when a parent root finds it", async () => {
