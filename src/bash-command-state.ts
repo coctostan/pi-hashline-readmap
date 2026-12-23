@@ -4,6 +4,7 @@ import {
   normalizeCommandForContextHygiene,
   type ContextHygieneCommandKind,
 } from "./context-hygiene.ts";
+import { nativeDrivePath } from "./path-utils.ts";
 
 export type BashCommandStateKind =
   | "repo-status"
@@ -74,8 +75,9 @@ function isSafeLiteralShellTarget(target: string): boolean {
 function normalizeShellTarget(target: string, cwd: string | undefined): string | undefined {
   if (!target || target === "/dev/null") return undefined;
   if (!isSafeLiteralShellTarget(target)) return undefined;
-  if (cwd === undefined) return path.isAbsolute(target) ? path.resolve(target) : undefined;
-  return path.resolve(cwd, target);
+  const file = nativeDrivePath(target);
+  if (cwd === undefined) return path.isAbsolute(file) ? path.resolve(file) : undefined;
+  return path.resolve(cwd, file);
 }
 
 function pushUniqueTarget(targets: string[], target: string | undefined): void {

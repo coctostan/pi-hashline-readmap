@@ -123,15 +123,6 @@ describe.runIf(process.platform === "win32")("on Windows a shell's path keeps an
       expect(edited.isError, edited.text).toBe(false);
       expect(s.files()).toEqual({ "a.txt": "b\n", "to.txt": "x\na\n" });
     });
-
-    // PROBE, not to land: which of these paths Git Bash itself takes.
-    it("probe: bash", async () => {
-      const s = session({ "a.txt": "a\n" });
-      const read = await s.read("a.txt");
-      const path = write(s.dir, "a.txt");
-      const result = await s.call("bash", { command: `rm -v ${path}; rm -v '${path}'; true` });
-      expect({ path, text: result.text, files: s.files(), stale: s.isStale(read.id) }).toBe("probe");
-    });
   });
 
   it.each([
@@ -145,7 +136,7 @@ describe.runIf(process.platform === "win32")("on Windows a shell's path keeps an
     expect(s.isStale(read.id)).toBe(true);
   });
 
-  // Git Bash mounts neither; WSL's bash and Cygwin's do.
+  // Git Bash has neither (rm there: no such file), but Pi may run WSL's or Cygwin's bash, so no file is deleted here.
   it.each(["/mnt/c/repo/a.ts", "/cygdrive/c/repo/a.ts"])("a bash command's %s is that drive's file", (path) => {
     expect(extractShellFileMutationTargets(`rm ${path}`, "C:\\other")).toEqual(["C:\\repo\\a.ts"]);
   });
