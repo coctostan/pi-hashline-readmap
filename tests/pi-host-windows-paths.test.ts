@@ -104,7 +104,7 @@ describe.runIf(process.platform === "win32")("on Windows a path reaches the file
 });
 
 const PATTERN_FILES = Object.fromEntries([
-  "src/a.ts", "src/.b.ts", "src/deep/a.ts", "pkg/src/a.ts", "Lib/x.ts",
+  "src/a.ts", "src/.b.ts", "src/deep/a.ts", "pkg/src/a.ts", "Lib/x.ts", "..cache/a.ts",
   "app/(auth)/p.ts", "app/auth/p.ts", "app/[id]/p.ts", "app/i/p.ts", "app/x+/p.ts", "app/xx/p.ts", "app/+(i)/p.ts",
   "nums/f0.ts", "nums/f2.ts", "nums/f5.ts", "nums/f10.ts", "nums/f02.ts", "nums/f-02.ts", "nums/f0-2.ts", "nums/f100001.ts",
 ].map((name) => [name, ""]));
@@ -119,7 +119,7 @@ describe.runIf(process.platform === "win32").each([["with fd", true], ["without 
     ["with \\", "src\\*.ts", IN_SRC],
     ["with \\ doubled", "src\\\\*.ts", IN_SRC],
     ["behind .\\", ".\\src\\*.ts", IN_SRC],
-    ["behind **/", "**/a.ts", ["pkg/src/a.ts", "src/a.ts", "src/deep/a.ts"]],
+    ["behind **/", "**/a.ts", ["..cache/a.ts", "pkg/src/a.ts", "src/a.ts", "src/deep/a.ts"]],
     ["ending in \\**", "src\\**", [...IN_SRC, "src/deep/a.ts"]],
     ["all lowercase", "lib\\*.ts", ["Lib/x.ts"]],
     ["by other capitals", "SRC\\*.ts", []],
