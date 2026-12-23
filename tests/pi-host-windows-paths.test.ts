@@ -2,7 +2,7 @@
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { extractShellFileMutationTargets } from "../src/bash-command-state.js";
 import { filesIn, runOurs, runPi, textOf, tree } from "./helpers/pi-host-tools.js";
 import { h, session, setLine } from "./helpers/tool-session.js";
@@ -100,6 +100,44 @@ describe.runIf(process.platform === "win32")("on Windows a path reaches the file
     await runOurs("edit", { path: "crlf.txt", edits: [{ set_line: { anchor, new_text: "2" } }] }, cwd);
     expect(filesIn(cwd)).toEqual({ "crlf.txt": "one\r\n2\r\nthree\r\n" });
     expect(filesIn(cwd)).toEqual(filesIn(piCwd));
+  });
+});
+
+const PATTERN_FILES = Object.fromEntries([
+  "src/a.ts", "src/.b.ts", "src/deep/a.ts", "pkg/src/a.ts", "Lib/x.ts",
+  "app/(auth)/p.ts", "app/auth/p.ts", "app/[id]/p.ts", "app/i/p.ts", "app/x+/p.ts", "app/xx/p.ts", "app/+(i)/p.ts",
+].map((name) => [name, ""]));
+const IN_SRC = ["src/.b.ts", "src/a.ts"];
+const absolute = (name: string) => (cwd: string) => join(cwd, name);
+
+describe.runIf(process.platform === "win32").each([["with fd", true], ["without fd", false]])("on Windows a path pattern finds what the selected Pi host's own find does, %s", (_label, withFd) => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it.each<[string, string | ((cwd: string) => string), string[]]>([
+    ["with /", "src/*.ts", IN_SRC],
+    ["with \\", "src\\*.ts", IN_SRC],
+    ["with \\ doubled", "src\\\\*.ts", IN_SRC],
+    ["behind .\\", ".\\src\\*.ts", IN_SRC],
+    ["behind **/", "**/a.ts", ["pkg/src/a.ts", "src/a.ts", "src/deep/a.ts"]],
+    ["ending in \\**", "src\\**", [...IN_SRC, "src/deep/a.ts"]],
+    ["all lowercase", "lib\\*.ts", ["Lib/x.ts"]],
+    ["by other capitals", "SRC\\*.ts", []],
+    ["absolute with C:\\", absolute("src\\*.ts"), IN_SRC],
+    ["absolute with C:/", (cwd) => absolute("src/*.ts")(cwd).replaceAll("\\", "/"), IN_SRC],
+    ["absolute with c:\\", (cwd) => absolute("src\\*.ts")(cwd).replace(/^./, (drive) => drive.toLowerCase()), IN_SRC],
+    ["absolute, all lowercase", (cwd) => absolute("lib\\*.ts")(cwd).toLowerCase(), ["Lib/x.ts"]],
+    ["naming (auth)", "app\\(auth)\\*.ts", ["app/(auth)/p.ts"]],
+    ["naming +(i)", "app/+(i)/*.ts", ["app/+(i)/p.ts"]],
+    ["with [id]", "app/[id]/*.ts", ["app/i/p.ts"]],
+    ["with [!a]", "app/[!a]/*.ts", ["app/i/p.ts"]],
+    ["with [ix]+", "app/[ix]+/*.ts", ["app/x+/p.ts"]],
+  ])("%s", async (_form, write, expected) => {
+    const cwd = tree(PATTERN_FILES);
+    const pattern = typeof write === "string" ? write : write(cwd);
+    const piText = textOf(await runPi("Find", { pattern }, cwd)).trim();
+    expect(piText === "No files found matching pattern" ? [] : piText.split("\n").filter((path) => !path.endsWith("/")).sort()).toEqual(expected);
+    if (!withFd) vi.stubEnv("PATH", "");
+    expect((await runOurs("find", { pattern }, cwd)).details.ptcValue.entries.map((entry: any) => entry.path).sort()).toEqual(expected);
   });
 });
 
