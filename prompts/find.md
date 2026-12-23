@@ -4,7 +4,7 @@ Find files recursively by name. Uses glob patterns by default, respects nested `
 
 ## Parameters
 
-- `pattern` — required. Glob by default: one without `/`, such as `*.ts`, matches each basename at any depth; one with `/` matches the path from `path`, as in Pi's find, so `src/*.ts` finds `src/a.ts` but not `pkg/src/b.ts`, `**/src/*.ts` finds both, `src/**` finds what is under `src` but not `src` itself, a leading `./` is dropped, and an absolute pattern matches as given. An all-lowercase glob ignores case. With `regex: true`, a JavaScript regex against each basename.
+- `pattern` — required. Glob by default: one without `/`, such as `*.ts`, matches each basename at any depth; one with `/` matches the path from `path`, as in Pi's find, so `src/*.ts` finds `src/a.ts` but not `pkg/src/b.ts`, `**/src/*.ts` finds both, `src/**` finds what is under `src` but not `src` itself, a leading `./` is dropped, and an absolute pattern matches as given. On Windows `\` in a glob separates folders as `/` does; elsewhere it escapes the next character. An all-lowercase glob ignores case. With `regex: true`, a JavaScript regex against each basename.
 - `path` — directory to search, default cwd. Relative paths resolve against cwd; absolute paths and existing path expansion use the normal path utilities.
 - `type` — `"file"` default, `"dir"`, or `"any"`.
 - `limit` — max returned entries after filtering/sorting, default 1000.

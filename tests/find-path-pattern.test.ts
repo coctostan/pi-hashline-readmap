@@ -32,10 +32,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 for (const variant of ["fd", "fallback"] as const) {
   describe.skipIf(variant === "fd" && !fdInstalled)(`find path patterns (${variant})`, () => {
-    // Known to fail on Windows until windows-best-effort (Windows paths work as Pi's do)'s slice 3 (Path patterns find files on Windows).
     const onWindows = process.platform === "win32";
-    const itByPath = it.skipIf(onWindows && variant === "fd");
-    const itByAbsolutePath = it.skipIf(onWindows);
     const original = _testable.isFdAvailable;
     afterEach(() => { _testable.isFdAvailable = original; });
     async function find(params: Record<string, unknown>) {
@@ -44,15 +41,15 @@ for (const variant of ["fd", "fallback"] as const) {
       return run(params);
     }
 
-    itByPath("anchors a pattern with / at the search path", async () => {
+    it("anchors a pattern with / at the search path", async () => {
       expect((await find({ pattern: "src/*.ts" })).paths).toEqual(["src/a.ts"]);
     });
 
-    itByPath("finds nested matches through a leading **", async () => {
+    it("finds nested matches through a leading **", async () => {
       expect((await find({ pattern: "**/src/*.ts" })).paths).toEqual(["pkg/src/b.ts", "src/a.ts", "work[1]/src/w.ts"]);
     });
 
-    itByPath("drops a leading ./", async () => {
+    it("drops a leading ./", async () => {
       expect((await find({ pattern: "./src/*.ts" })).paths).toEqual(["src/a.ts"]);
     });
 
@@ -60,19 +57,19 @@ for (const variant of ["fd", "fallback"] as const) {
       expect((await find({ pattern: "./" })).text).toBe("No files found matching pattern: ./");
     });
 
-    itByPath("finds what is under src with src/**, but not src itself", async () => {
+    it("finds what is under src with src/**, but not src itself", async () => {
       expect((await find({ pattern: "src/**", type: "any" })).paths).toEqual(["src/a.ts", "src/deep", "src/deep/c.ts"]);
     });
 
-    itByAbsolutePath("matches an absolute pattern as given", async () => {
+    it("matches an absolute pattern as given", async () => {
       expect((await find({ pattern: join(root, "src/*.ts") })).paths).toEqual(["src/a.ts"]);
     });
 
-    itByPath("reads the pattern from path, printing results from the cwd", async () => {
+    it("reads the pattern from path, printing results from the cwd", async () => {
       expect((await find({ pattern: "src/*.ts", path: "pkg" })).paths).toEqual(["pkg/src/b.ts"]);
     });
 
-    itByPath("takes glob characters in path literally", async () => {
+    it("takes glob characters in path literally", async () => {
       expect((await find({ pattern: "src/*.ts", path: "work[1]" })).paths).toEqual(["work[1]/src/w.ts"]);
     });
 
@@ -80,7 +77,7 @@ for (const variant of ["fd", "fallback"] as const) {
       expect((await find({ pattern: "readme.md" })).paths).toEqual(["README.md"]);
     });
 
-    itByPath("ignores case for an all-lowercase path", async () => {
+    it("ignores case for an all-lowercase path", async () => {
       expect((await find({ pattern: "lib/*.ts" })).paths).toEqual(["Lib/x.ts"]);
     });
 
@@ -88,6 +85,14 @@ for (const variant of ["fd", "fallback"] as const) {
       const result = await find({ pattern: "Src/*.ts" });
       expect(result.paths).toEqual([]);
       expect(result.text).toBe("No files found matching pattern: Src/*.ts");
+    });
+
+    it("keeps a regex's backslashes", async () => {
+      expect((await find({ pattern: "^\\w\\.ts$", regex: true, path: "src" })).paths).toEqual(["src/a.ts", "src/deep/c.ts"]);
+    });
+
+    it.skipIf(onWindows)("off Windows takes a glob character after \\ literally", async () => {
+      expect((await find({ pattern: "work\\[1\\]/src/*.ts" })).paths).toEqual(["work[1]/src/w.ts"]);
     });
   });
 }

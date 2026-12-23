@@ -5,7 +5,8 @@ import { StringEnum } from "@earendil-works/pi-ai";
 import { withLegacyRequiredOrder } from "./typebox-schema-order.js";
 import { defineToolPromptMetadata } from "./tool-prompt-metadata.js";
 import { readdir, readFile, stat } from "node:fs/promises";
-import { execFileSync, execFile } from "node:child_process";
+import { execFileSync, execFile, spawn } from "node:child_process";
+import { createInterface } from "node:readline";
 import { resolve, relative, join, isAbsolute, sep } from "node:path";
 import { findPath, resolveToCwd } from "./path-utils.js";
 import * as findStat from "./find-stat.js";
@@ -235,7 +236,8 @@ async function findWithFd(
   });
 }
 
-async function findWithFdRegex(
+/** Lists every entry by fd and matches in Node, keeping the matches alone: a tree's whole listing can be large. */
+async function findWithFdMatcher(
   searchPath: string,
   matcher: (relPath: string) => boolean,
   type: "file" | "dir" | "any",
@@ -255,25 +257,25 @@ async function findWithFdRegex(
     else if (type === "dir") args.push("--type", "d");
     if (maxDepth !== undefined) args.push("--max-depth", String(maxDepth));
     args.push(".");
-    execFile("fd", args, { maxBuffer: 10 * 1024 * 1024, cwd: searchPath }, (err, stdout, _stderr) => {
-      if (err && !stdout) {
-        if ((err as any).code === 1) return resolve_([]);
-        return reject(err);
-      }
-      const lines = stdout.trim().split("\n").filter((l) => l.length > 0);
-      const entries: FindEntry[] = [];
-      for (const line of lines) {
-        let relPath = normalizePath(line.trim());
-        if (relPath.startsWith("./")) relPath = relPath.slice(2);
-        const hadTrailingSlash = relPath.endsWith("/");
-        if (hadTrailingSlash) relPath = relPath.slice(0, -1);
-        if (!relPath || relPath.startsWith("..")) continue;
-        if (!matcher(relPath)) continue;
-        if (type === "file") entries.push({ path: relPath, type: "file" });
-        else if (type === "dir") entries.push({ path: relPath, type: "dir" });
-        else if (hadTrailingSlash) entries.push({ path: relPath, type: "dir" });
-        else entries.push({ path: relPath, type: "file" });
-      }
+    const child = spawn("fd", args, { cwd: searchPath, stdio: ["ignore", "pipe", "pipe"] });
+    const entries: FindEntry[] = [];
+    let listed = false;
+    let stderr = "";
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    createInterface({ input: child.stdout }).on("line", (line) => {
+      listed = true;
+      let relPath = normalizePath(line.trim());
+      if (relPath.startsWith("./")) relPath = relPath.slice(2);
+      const hadTrailingSlash = relPath.endsWith("/");
+      if (hadTrailingSlash) relPath = relPath.slice(0, -1);
+      if (!relPath || relPath.startsWith("../")) return;
+      if (!matcher(relPath)) return;
+      entries.push({ path: relPath, type: type === "dir" || (type === "any" && hadTrailingSlash) ? "dir" : "file" });
+    });
+    child.on("error", reject);
+    child.on("close", (code, signal) => {
+      // As in Pi, an fd that failed with nothing listed is an error, not an empty answer; a killed one's listing is cut short.
+      if (signal || (code && !listed)) return reject(new Error(stderr.trim() || `fd ended with ${signal ?? `code ${code}`}`));
       entries.sort((a, b) => a.path.localeCompare(b.path));
       resolve_(entries);
     });
@@ -507,10 +509,11 @@ export function registerFindTool(pi: ExtensionAPI) {
       const showFdHint = !useFd && !_testable.fdHintShown;
       if (showFdHint) _testable.fdHintShown = true;
 
-      // Pi's glob rules off Windows: a leading ./ is dropped, a pattern with / matches the path from the
-      // search root (an absolute one as given), and an all-lowercase pattern ignores case.
+      // Pi's glob rules: on Windows \ separates folders as / does, a leading ./ is dropped, a pattern with /
+      // matches the path from the search root (an absolute one as given), and an all-lowercase pattern ignores case.
       // Unlike Pi, a bare ./ is kept rather than emptied.
-      const globPattern = pattern.replace(/^(?:\.\/)+(?=.)/, "");
+      const onWindows = process.platform === "win32";
+      const globPattern = (onWindows ? pattern.replaceAll("\\", "/") : pattern).replace(/^(?:\.\/)+(?=.)/, "");
       const ignoreCase = globPattern === globPattern.toLowerCase();
       const nameOf = (relPath: string) => relPath.slice(relPath.lastIndexOf("/") + 1);
       let matcher: (relPath: string) => boolean;
@@ -542,8 +545,17 @@ export function registerFindTool(pi: ExtensionAPI) {
           const isMatch = picomatch(globPattern, { dot: true, nocase: ignoreCase });
           matcher = (relPath: string) => isMatch(nameOf(relPath));
         } else {
-          // fd's src/** excludes src itself; picomatch's includes it.
-          const isMatch = picomatch(globPattern.replace(/\/\*\*$/, "/**/*"), { dot: true, nocase: ignoreCase });
+          // fd's src/** excludes src itself; picomatch's and minimatch's include it.
+          const pathGlob = globPattern.replace(/\/\*\*$/, "/**/*");
+          let isMatch: (path: string) => boolean;
+          if (onWindows) {
+            // Pi's own matcher and options there; picomatch reads {1..10}, (auth) and [!a] otherwise.
+            const { Minimatch } = await import("minimatch");
+            const glob = new Minimatch(pathGlob, { dot: true, noext: true, nocase: ignoreCase });
+            isMatch = (path) => glob.match(path);
+          } else {
+            isMatch = picomatch(pathGlob, { dot: true, nocase: ignoreCase });
+          }
           matcher = isAbsolute(globPattern)
             ? (relPath: string) => isMatch(normalizePath(join(searchPath, relPath)))
             : isMatch;
@@ -551,8 +563,9 @@ export function registerFindTool(pi: ExtensionAPI) {
       }
       let allEntries: FindEntry[];
       if (useFd) {
-        allEntries = params.regex
-          ? await findWithFdRegex(searchPath, matcher, type, params.maxDepth)
+        // fd before 10.5.1 matches no --full-path glob on Windows, so Node matches a path pattern there, as in Pi.
+        allEntries = params.regex || (onWindows && globPattern.includes("/"))
+          ? await findWithFdMatcher(searchPath, matcher, type, params.maxDepth)
           : await findWithFd(searchPath, globPattern, ignoreCase, type, params.maxDepth);
       } else {
         allEntries = await findWithNodeFallback(searchPath, matcher, type, params.maxDepth);
