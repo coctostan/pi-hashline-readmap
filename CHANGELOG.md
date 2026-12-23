@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.34.0] - 2026-12-23
+
+Native Windows is now supported as best effort, and there the file tools open, create and find the files Pi 1.11.0's own tools do: a path written as Git Bash writes it works, `find` takes a pattern with a slash, and a changed file keeps the letter case of its name.
+
+### Added
+
+- Native Windows is supported as best effort: the file-tool tests run on Windows in CI, and other problems are fixed as they are reported (#383).
+
+### Changed
+
+- `find` depends on `minimatch` 11.0.13, the matcher and version Pi 1.11.0 uses, for a glob with a slash on Windows (#385).
+- On every platform, a `regex` `find` that runs `fd` answers with an error when `fd` fails without listing anything or is killed, where some of these gave no matches or a list cut short (#385).
+
+### Fixed
+
+- On Windows a drive path as Git Bash, WSL or Cygwin writes it, `/c/repo/a.ts`, `/mnt/c/repo/a.ts` or `/cygdrive/c/repo/a.ts`, and a home path with a backslash, `~\repo\a.ts`, name the same file as `C:\repo\a.ts` or `~/repo/a.ts` in every file tool and in `edit`'s `from_path`. Before, the file wasn't found, and `write` made a stray one, such as `C:\c\repo\a.ts` (#384).
+- On Windows a `bash` command that changes a file by such a drive path, or by a path with a `~` inside a name, as in `RUNNER~1`, marks the file's earlier read stale (#384).
+- On Windows `find` finds the files for a glob with a slash, `src/*.ts`, `**/a.ts` or an absolute one, and reads `\` in a glob as `/`, so `src\*.ts` finds the same. Before, one with `\` found nothing, and with `fd` installed neither did one with `/` (#385).
+- On Windows `edit` and `write` keep a file's name as it is on disk when the path has other capitals or is its short name: `SRC/A.TS` changes `src/a.ts`, where it also renamed the file to `A.TS` (#386).
+- On every platform, a `regex` `find` that runs `fd` lists files in a folder whose name begins with two dots, such as `..cache/a.ts`, and searches a listing past 10 MiB to its end, where it left both out without saying so (#385).
 ## [0.33.0] - 2026-12-22
 
 Pi 1.11.0 is now the one tested host, and the file tools resolve a path as its own do: as written first, then by the spellings a model can't see or type, such as the narrow no-break space in a macOS screenshot's name. `@src/a.ts` no longer means `src/a.ts`.
