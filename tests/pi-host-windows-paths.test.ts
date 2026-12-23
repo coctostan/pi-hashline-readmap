@@ -106,7 +106,7 @@ describe.runIf(process.platform === "win32")("on Windows a path reaches the file
 const PATTERN_FILES = Object.fromEntries([
   "src/a.ts", "src/.b.ts", "src/deep/a.ts", "pkg/src/a.ts", "Lib/x.ts",
   "app/(auth)/p.ts", "app/auth/p.ts", "app/[id]/p.ts", "app/i/p.ts", "app/x+/p.ts", "app/xx/p.ts", "app/+(i)/p.ts",
-  "nums/f0.ts", "nums/f2.ts", "nums/f5.ts", "nums/f10.ts", "nums/f02.ts",
+  "nums/f0.ts", "nums/f2.ts", "nums/f5.ts", "nums/f10.ts", "nums/f02.ts", "nums/f-02.ts", "nums/f0-2.ts", "nums/f100001.ts",
 ].map((name) => [name, ""]));
 const IN_SRC = ["src/.b.ts", "src/a.ts"];
 const absolute = (name: string) => (cwd: string) => join(cwd, name);
@@ -135,7 +135,10 @@ describe.runIf(process.platform === "win32").each([["with fd", true], ["without 
     ["with {1..10}", "nums/f{1..10}.ts", ["nums/f10.ts", "nums/f2.ts", "nums/f5.ts"]],
     ["with {10..0..5}", "nums/f{10..0..5}.ts", ["nums/f0.ts", "nums/f10.ts", "nums/f5.ts"]],
     ["with {01..10}", "nums/f{01..10}.ts", ["nums/f02.ts", "nums/f10.ts"]],
+    ["with {-02..-01}", "nums/f{-02..-01}.ts", ["nums/f-02.ts"]],
+    ["with {11..100001}", "nums/f{11..100001}.ts", ["nums/f100001.ts"]],
     ["with {a..j}", "app/{a..j}/p.ts", ["app/i/p.ts"]],
+    ["with {a..j..3}", "app/{a..j..3}/p.ts", []],
     ["with [ix]+", "app/[ix]+/*.ts", ["app/x+/p.ts"]],
   ])("%s", async (_form, write, expected) => {
     const cwd = tree(PATTERN_FILES);

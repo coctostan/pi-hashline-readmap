@@ -68,24 +68,6 @@ function normalizePath(p: string): string {
   return p.replace(/\\/g, "/");
 }
 
-/** `path` with a drive's letter in upper case: `c:/` and `C:/` are one drive. */
-function upperDrive(path: string): string {
-  return path.replace(/^[a-z]:/, (drive) => drive.toUpperCase());
-}
-
-/** A `{1..10}` or `{a..e}` range as regex source: picomatch's own reads `{1..10}` as the one character 0 or 1. */
-function braceRange(from: string, to: string, ...rest: unknown[]): string {
-  const [low, high] = [Number(from), Number(to)].sort((a, b) => a - b);
-  if (Number.isNaN(high - low)) return `[${[from, to].sort().join("-")}]`;
-  // picomatch passes a step, when written, ahead of its options.
-  const step = rest.length > 1 ? Math.abs(Number(rest[0])) || 1 : 1;
-  const width = [from, to].some((end) => /^-?0\d/.test(end)) ? Math.max(from.length, to.length) : 0;
-  const start = Number(from);
-  const values = Array.from({ length: Math.min(Math.floor((high - low) / step) + 1, 100_000) }, (_, i) =>
-    String(start === low ? start + i * step : start - i * step).padStart(width, "0"));
-  return `(?:${values.join("|")})`;
-}
-
 /**
  * Load .gitignore at a specific directory and return an ignore instance.
  */
@@ -562,17 +544,19 @@ export function registerFindTool(pi: ExtensionAPI) {
           const isMatch = picomatch(globPattern, { dot: true, nocase: ignoreCase });
           matcher = (relPath: string) => isMatch(nameOf(relPath));
         } else {
-          // fd's src/** excludes src itself; picomatch's includes it.
+          // fd's src/** excludes src itself; picomatch's and minimatch's include it.
           const pathGlob = globPattern.replace(/\/\*\*$/, "/**/*");
-          let isMatch: (path: string) => boolean = picomatch(pathGlob, { dot: true, nocase: ignoreCase });
+          let isMatch: (path: string) => boolean;
           if (onWindows) {
-            // As Pi's minimatch reads it there: ( ) and + are literal, [!a] negates, [id] is only a class, // is one /.
-            const asPiReads = upperDrive(pathGlob).replace(/(?<=.)\/+/g, "/").replace(/[()+]/g, "\\$&");
-            const re: RegExp = picomatch.makeRe(asPiReads, { dot: true, nocase: ignoreCase, posix: true, literalBrackets: false, expandRange: braceRange });
-            isMatch = (path) => re.test(path);
+            // Pi's own matcher and options there; picomatch reads {1..10}, (auth) and [!a] otherwise.
+            const { Minimatch } = await import("minimatch");
+            const glob = new Minimatch(pathGlob, { dot: true, noext: true, nocase: ignoreCase });
+            isMatch = (path) => glob.match(path);
+          } else {
+            isMatch = picomatch(pathGlob, { dot: true, nocase: ignoreCase });
           }
           matcher = isAbsolute(globPattern)
-            ? (relPath: string) => isMatch(upperDrive(normalizePath(join(searchPath, relPath))))
+            ? (relPath: string) => isMatch(normalizePath(join(searchPath, relPath)))
             : isMatch;
         }
       }
