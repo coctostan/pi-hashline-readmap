@@ -76,8 +76,11 @@ for (const variant of ["fd", "fallback"] as const) {
       expect((await find({ pattern: "src/*.ts", path: "work[1]" })).paths).toEqual(["work[1]/src/w.ts"]);
     });
 
-    itByPath("ignores case for an all-lowercase pattern", async () => {
+    it("ignores case for an all-lowercase name", async () => {
       expect((await find({ pattern: "readme.md" })).paths).toEqual(["README.md"]);
+    });
+
+    itByPath("ignores case for an all-lowercase path", async () => {
       expect((await find({ pattern: "lib/*.ts" })).paths).toEqual(["Lib/x.ts"]);
     });
 

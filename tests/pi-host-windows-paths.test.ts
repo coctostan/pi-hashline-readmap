@@ -6,7 +6,7 @@ import { filesIn, runOurs, runPi, textOf, tree } from "./helpers/pi-host-tools.j
 
 // Each file's content names it; the root's a.ts is what a lost folder name would reach.
 const FILES = {
-  "src/a.ts": 'export const opened = "src";\n',
+  "pkg/src/a.ts": 'export const opened = "src";\n',
   "a.ts": 'export const opened = "root";\n',
 };
 /** Each way a Windows model writes a path, from the path with `/` and its tree. */
@@ -22,43 +22,47 @@ describe.runIf(process.platform === "win32")("on Windows a path reaches the file
   describe.each(FORMS)("%s", (_form, write) => {
     it("read opens it", async () => {
       const cwd = tree(FILES);
-      const path = write(cwd, "src/a.ts");
+      const path = write(cwd, "pkg/src/a.ts");
       expect(textOf(await runPi("Read", { path }, cwd))).toContain('"src"');
       expect(textOf(await runOurs("read", { path }, cwd))).toContain('"src"');
+      expect(filesIn(cwd)).toEqual(FILES);
     });
 
     it("ls lists its folder", async () => {
       const cwd = tree(FILES);
-      const path = write(cwd, "src");
+      const path = write(cwd, "pkg/src");
       expect(textOf(await runPi("Ls", { path }, cwd)).trim()).toBe("a.ts");
       expect((await runOurs("ls", { path }, cwd)).details.ptcValue.entries.map((entry: any) => entry.name)).toEqual(["a.ts"]);
+      expect(filesIn(cwd)).toEqual(FILES);
     });
 
     it("find searches its folder", async () => {
       const cwd = tree(FILES);
-      const path = write(cwd, "src");
+      const path = write(cwd, "pkg/src");
       expect(textOf(await runPi("Find", { path, pattern: "*.ts" }, cwd)).trim()).toBe("a.ts");
-      expect((await runOurs("find", { path, pattern: "*.ts" }, cwd)).details.ptcValue.entries.map((entry: any) => entry.path)).toEqual(["src/a.ts"]);
+      expect((await runOurs("find", { path, pattern: "*.ts" }, cwd)).details.ptcValue.entries.map((entry: any) => entry.path)).toEqual(["pkg/src/a.ts"]);
+      expect(filesIn(cwd)).toEqual(FILES);
     });
 
     it("grep anchors its match", async () => {
       const cwd = tree(FILES);
-      const path = write(cwd, "src/a.ts");
+      const path = write(cwd, "pkg/src/a.ts");
       expect(textOf(await runPi("Grep", { path, pattern: "opened" }, cwd))).toContain('"src"');
       const rows = textOf(await runOurs("grep", { path, pattern: "opened" }, cwd)).match(/>>1:[0-9a-f]{3}\|.*$/gm);
       expect(rows).toHaveLength(1);
       expect(rows![0]).toContain('"src"');
+      expect(filesIn(cwd)).toEqual(FILES);
     });
 
     it("edit changes it and nothing else", async () => {
       const [cwd, piCwd] = [tree(FILES), tree(FILES)];
-      await runPi("Edit", { path: write(piCwd, "src/a.ts"), edits: [{ oldText: "opened", newText: "edited" }] }, piCwd);
-      await runOurs("edit", { path: write(cwd, "src/a.ts"), edits: [{ replace: { old_text: "opened", new_text: "edited" } }] }, cwd);
-      expect(filesIn(cwd)).toEqual({ ...FILES, "src/a.ts": 'export const edited = "src";\n' });
+      await runPi("Edit", { path: write(piCwd, "pkg/src/a.ts"), edits: [{ oldText: "opened", newText: "edited" }] }, piCwd);
+      await runOurs("edit", { path: write(cwd, "pkg/src/a.ts"), edits: [{ replace: { old_text: "opened", new_text: "edited" } }] }, cwd);
+      expect(filesIn(cwd)).toEqual({ ...FILES, "pkg/src/a.ts": 'export const edited = "src";\n' });
       expect(filesIn(cwd)).toEqual(filesIn(piCwd));
     });
 
-    it.each(["src/a.ts", "new/b.ts"])("write puts %s there and nothing else", async (name) => {
+    it.each(["pkg/src/a.ts", "new/b.ts"])("write puts %s there and nothing else", async (name) => {
       const [cwd, piCwd] = [tree(FILES), tree(FILES)];
       await runPi("Write", { path: write(piCwd, name), content: "written\n" }, piCwd);
       await runOurs("write", { path: write(cwd, name), content: "written\n" }, cwd);
