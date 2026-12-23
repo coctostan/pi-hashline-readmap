@@ -125,9 +125,11 @@ describe.runIf(process.platform === "win32")("on Windows a shell's path keeps an
     });
   });
 
+  // The temporary folder is the machine's own, so its name may hold a space or an apostrophe.
+  const quoted = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
   it.each([
-    ["the file by its path", (file: string, _folder: string) => `rm ${file}`],
-    ["it by name after a cd", (_file: string, folder: string) => `cd ${folder} && rm a.txt`],
+    ["the file by its path", (file: string, _folder: string) => `rm ${quoted(file)}`],
+    ["it by name after a cd", (_file: string, folder: string) => `cd ${quoted(folder)} && rm a.txt`],
   ])("a bash command deleting %s marks its read stale", async (_label, command) => {
     const s = session({ "a.txt": "a\n" });
     const read = await s.read("a.txt");
