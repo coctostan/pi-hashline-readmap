@@ -232,7 +232,8 @@ export function verifyTree(root, expected) {
 	return diffs;
 }
 
-function describeByteDiff(got, want) {
+/** Where two buffers first differ, for a failure line. */
+export function describeByteDiff(got, want) {
 	let i = 0;
 	while (i < got.length && i < want.length && got[i] === want[i]) i++;
 	const line = want.subarray(0, i).toString("utf8").split("\n").length;

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -110,11 +110,16 @@ describe("changing-file tasks", () => {
 			edit(file, first);
 			runCommand(dir);
 			edit(file, second);
+			// Read, the first would fail the check and the second, a pipe, would hang it.
 			writeFileSync(join(dir, "notes.txt"), "done\n");
+			chmodSync(join(dir, "notes.txt"), 0o000);
+			execFileSync("mkfifo", [join(dir, "pipe")]);
 			expect(await task.verify(dir, 1000)).toEqual([]);
 			writeFileSync(join(dir, script), "");
 			expect(await task.verify(dir, 1000)).toEqual([expect.stringContaining(`changed ${script}`)]);
 			rmSync(join(dir, script));
+			expect(await task.verify(dir, 1000)).toEqual([`missing ${script}`]);
+			execFileSync("mkfifo", [join(dir, script)]);
 			expect(await task.verify(dir, 1000)).toEqual([`missing ${script}`]);
 		});
 	});

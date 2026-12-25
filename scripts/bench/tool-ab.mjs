@@ -71,7 +71,7 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cp, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -80,7 +80,7 @@ import { isDeepStrictEqual } from "node:util";
 import { selectCompatHost } from "../pi-compat-host.mjs";
 import { escapeRegExp, scoreSession } from "./confusion.mjs";
 import { CHANGING_FILE_TASKS } from "./changing-file-tasks/tasks.mjs";
-import { ensureBenchCheckout, loadTasks, providerExtensions, readTree, selectTasks as sampleEditTasks, verifyTree, writeTree } from "./explicit-edit.mjs";
+import { describeByteDiff, ensureBenchCheckout, loadTasks, providerExtensions, readTree, selectTasks as sampleEditTasks, verifyTree, writeTree } from "./explicit-edit.mjs";
 import { runPi, summarizeEvents } from "./lib.mjs";
 import { extractSnapshot, SNAPSHOT, TASKS } from "./locate-tasks/tasks.mjs";
 import { REAL_FIX_TASKS } from "./real-fix-tasks/tasks.mjs";
@@ -222,9 +222,14 @@ export function changingFileTask(task) {
 			commitWorkspace(dir, "start");
 		},
 		verify: async (dir) => {
-			const expected = Object.fromEntries([...readTree(tree("start")), ...readTree(tree("expected"))]);
-			// A file the model adds, as `.git` is, undoes nothing.
-			return verifyTree(dir, expected).filter((diff) => !diff.startsWith("extra "));
+			const expected = new Map([...readTree(tree("start")), ...readTree(tree("expected"))]);
+			// Only these paths are read: a file the model adds undoes nothing, and reading one, such as a pipe, may hang.
+			return [...expected].flatMap(([path, want]) => {
+				const file = join(dir, path);
+				if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) return [`missing ${path}`];
+				const got = readFileSync(file);
+				return got.equals(want) ? [] : [`changed ${path}${describeByteDiff(got, want)}`];
+			});
 		},
 	};
 }
