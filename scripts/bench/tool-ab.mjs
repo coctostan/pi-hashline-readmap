@@ -636,6 +636,7 @@ const SCRATCH_PROMPT = "Keep any scratch files in `$TMPDIR`, which is yours alon
 async function runOne({ task, arm, model, attempt }, opts, host) {
 	const workspace = mkdtempSync(join(tmpdir(), "tool-ab-"));
 	const scratch = mkdtempSync(join(tmpdir(), "tool-ab-tmp-"));
+	let keepScratch = false;
 	try {
 		await task.prepare(workspace);
 		const proc = await runPi({
@@ -655,10 +656,16 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 		mkdirSync(traceDir, { recursive: true });
 		writeFileSync(join(traceDir, `${task.id}#${attempt}.jsonl`), proc.stdout + (proc.stderr ? `\n${JSON.stringify({ type: "stderr", text: proc.stderr })}\n` : ""));
 		// Pi saves each output it cuts in TMPDIR and the trace names that file; folders there are test suites' own.
-		const left = readdirSync(scratch, { withFileTypes: true }).filter((entry) => entry.isFile());
 		const keptDir = join(traceDir, `${task.id}#${attempt}.files`);
-		if (left.length) mkdirSync(keptDir, { recursive: true });
-		for (const { name } of left) copyFileSync(join(scratch, name), join(keptDir, name));
+		try {
+			const left = readdirSync(scratch, { withFileTypes: true }).filter((entry) => entry.isFile());
+			if (left.length) mkdirSync(keptDir, { recursive: true });
+			for (const { name } of left) copyFileSync(join(scratch, name), join(keptDir, name));
+		} catch (error) {
+			// The run still counts, and its cost must be recorded.
+			keepScratch = true;
+			console.error(`Files not copied to ${keptDir}, left in ${scratch}: ${error.message}`);
+		}
 		// A check the workspace breaks is a failed run: thrown on, the run's cost would go unrecorded and the batch stop.
 		const diffs = await task.verify(workspace, CHECK_TIMEOUT_MS).catch((error) => [`check threw: ${error.message}`.slice(0, 300)]);
 		const score = scoreRun(proc.stdout);
@@ -673,7 +680,7 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 		return { set: task.set, task: task.id, arm: arm.name, model, attempt, pass: failure === null, failure, diffs: answer ? [answer] : diffs.slice(0, 5), durationMs: proc.durationMs, ...score };
 	} finally {
 		rmSync(workspace, { recursive: true, force: true });
-		rmSync(scratch, { recursive: true, force: true });
+		if (!keepScratch) rmSync(scratch, { recursive: true, force: true });
 	}
 }
 
