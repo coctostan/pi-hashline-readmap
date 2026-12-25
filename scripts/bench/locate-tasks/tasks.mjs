@@ -16,9 +16,10 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 /** main before these tasks existed, so neither the tasks nor their answers are in it. */
 export const SNAPSHOT = "06f775188a9d88496fb1bef2d54ba1b77aaf85ef";
 
-export function extractSnapshot(dir) {
+/** Write the files of a commit, all of them or those `paths` names as git pathspecs, over what `dir` holds. */
+export function extractSnapshot(dir, commit = SNAPSHOT, paths = []) {
 	mkdirSync(dir, { recursive: true });
-	const archive = execFileSync("git", ["-C", REPO, "archive", SNAPSHOT], { maxBuffer: 512 * 1024 * 1024 });
+	const archive = execFileSync("git", ["-C", REPO, "archive", commit, "--", ...paths], { maxBuffer: 512 * 1024 * 1024 });
 	// --ignore-zeros reads to EOF: bsdtar otherwise exits at the end-of-archive marker, and a padding write still pending fails EPIPE.
 	execFileSync("tar", ["-x", "--ignore-zeros", "-C", dir], { input: archive });
 }

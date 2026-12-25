@@ -8,4 +8,5 @@ export interface LocateTask {
 }
 export const SNAPSHOT: string;
 export const TASKS: LocateTask[];
-export function extractSnapshot(dir: string): void;
+/** Write the files of a commit, by default all of SNAPSHOT's, over what `dir` holds. */
+export function extractSnapshot(dir: string, commit?: string, paths?: string[]): void;
