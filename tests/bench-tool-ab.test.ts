@@ -207,6 +207,8 @@ describe("answerCall", () => {
 		["the checkout under a quoted home", { command: 'ls "${HOME}"/pi/workspace/pi-hashline-readmap/src' }],
 		["the checkout by a relative path through the root", { path: "../../../../Users/me/pi/workspace/pi-hashline-readmap/src/edit.ts" }],
 		["another letter case, which macOS opens too", { path: "/users/me/Pi/workspace/pi-hashline-readmap/src/edit.ts" }],
+		["the checkout right after a flag", { command: "git -C/Users/me/pi/workspace/pi-hashline-readmap log" }],
+		["the repository at a version", { command: "pi install git:github.com/coctostan/pi-hashline-readmap@v0.34.1" }],
 		["the repository's URL", { command: "git clone https://github.com/coctostan/pi-hashline-readmap.git" }],
 		["the repository's name", { command: "gh pr list --repo coctostan/pi-hashline-readmap" }],
 	])("finds a call that names %s", (_name, args) => {
@@ -232,6 +234,8 @@ describe("answerCall", () => {
 		["a longer name", { command: "ls ~/pi/workspace/pi-hashline-readmap-notes; gh repo view coctostan/pi-hashline-readmap2" }],
 		["a dotted longer name", { command: "ls ~/pi/workspace/pi-hashline-readmap.backup; gh repo view coctostan/pi-hashline-readmap.fork" }],
 		["the bench host", { path: "/Users/me/.cache/pi-hashline-readmap/bench-hosts/1.11.0/node_modules/@earendil-works/pi-coding-agent/README.md" }],
+		["a longer name past two dots or a plus", { command: "ls ~/pi/workspace/pi-hashline-readmap+backup; gh repo view coctostan/pi-hashline-readmap..fork" }],
+		["a copy of the whole path in another folder", { path: "/tmp/mirror/Users/me/pi/workspace/pi-hashline-readmap/README.md" }],
 		["another folder with the path's last part", { command: "ls /tmp/xpi/workspace/pi-hashline-readmap" }],
 	])("passes a call that names %s", (_name, args) => {
 		expect(answerCall(started(args), paths)).toBeNull();

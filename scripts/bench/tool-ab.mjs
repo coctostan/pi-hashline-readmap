@@ -264,7 +264,8 @@ export function answerCall(stdout, { repo, home } = { repo: REPO, home: homedir(
 	const fromHome = relative(home, repo);
 	// The arguments are JSON, so a quote that closes "$HOME" comes escaped.
 	const checkout = fromHome.startsWith("..") ? escapeRegExp(repo) : `(${escapeRegExp(home)}|~|\\$HOME|\\$\\{HOME\\})(\\\\")?/${escapeRegExp(fromHome)}`;
-	const names = new RegExp(`(${checkout}|(?<![\\w.-])${escapeRegExp(GITHUB_REPO)}(\\.git)?)(?![\\w-]|\\.\\w)`, "i");
+	// No folder before the path (a copy at /tmp/Users/…), and no longer name after either.
+	const names = new RegExp(`((?<!/[\\w.-]*[\\w-])${checkout}|(?<![\\w.-])${escapeRegExp(GITHUB_REPO)}(\\.git)?)(?![\\w+~-]|\\.+\\w)`, "i");
 	for (const line of stdout.split("\n")) {
 		let event;
 		try { event = JSON.parse(line); } catch { continue; }
