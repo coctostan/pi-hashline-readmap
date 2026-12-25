@@ -627,9 +627,9 @@ describe("tool-ab.mjs through a stub host", () => {
 		script = join(repo, "scripts/bench/tool-ab.mjs");
 		provider = join(gitRepo({ "src/index.ts": "export default () => {};\n", "notes.md": "a\n" }), "src/index.ts");
 		mkdirSync(host);
-		// A host whose Pi CLI records the arguments and the PI_HASHLINE_BUILTIN it was launched with.
+		// A host whose Pi CLI records the arguments, the PI_HASHLINE_BUILTIN and the TMPDIR it was launched with.
 		writeFileSync(join(host, "package.json"), JSON.stringify({ version: "0.0.0-stub", bin: { pi: "cli.mjs" } }));
-		writeFileSync(join(host, "cli.mjs"), "console.log(JSON.stringify({ type: \"stub\", argv: process.argv.slice(2), builtin: process.env.PI_HASHLINE_BUILTIN ?? null }));\n");
+		writeFileSync(join(host, "cli.mjs"), "import { readdirSync } from \"node:fs\";\nconst { PI_HASHLINE_BUILTIN: builtin = null, TMPDIR: temp } = process.env;\nconsole.log(JSON.stringify({ type: \"stub\", argv: process.argv.slice(2), builtin, temp, tempFiles: readdirSync(temp) }));\n");
 	});
 
 	afterAll(() => {
@@ -665,6 +665,19 @@ describe("tool-ab.mjs through a stub host", () => {
 		});
 		expect(readRun(out)).toMatchObject({ host: { version: "0.0.0-stub", cli: join(host, "cli.mjs") }, spent: 0, skipped: 0 });
 	}, 120_000);
+
+	it("gives each run an empty TMPDIR of its own, names it in the prompt, and removes it after", () => {
+		const own = join(scratch, "temp-out");
+		const proc = run(["--models", "p/m", "--arms", "stock,bash-only", "--out", own, "--provider-extension", provider], { PI_COMPAT_HOST: host });
+		expect(proc.status, proc.stderr).toBe(0);
+		const runs: Array<{ argv: string[]; temp: string; tempFiles: string[] }> = ["stock", "bash-only"].map((arm) => JSON.parse(readFileSync(join(own, "traces/p_m", arm, "ansi-cursor-codes#1.jsonl"), "utf8").split("\n")[0]));
+		expect(new Set([tmpdir(), ...runs.map(({ temp }) => temp)]).size).toBe(3);
+		for (const { argv, temp, tempFiles } of runs) {
+			expect(tempFiles).toEqual([]);
+			expect(existsSync(temp)).toBe(false);
+			expect(argv.at(-1)).toMatch(/\$TMPDIR.*\/tmp/);
+		}
+	}, 60_000);
 
 	it("names the commit of each provider extension in run.json, and none for one git doesn't track", () => {
 		const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: dirname(provider), encoding: "utf8" }).trim();

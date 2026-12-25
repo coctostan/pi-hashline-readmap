@@ -629,20 +629,24 @@ export function guardedWorker(run, record, { repo, exclude }) {
 	};
 }
 
+/** Ends every prompt: runs side by side that write the same /tmp names read each other's files. */
+const SCRATCH_PROMPT = "Keep any scratch files in `$TMPDIR`, which is yours alone. Other work on this machine shares `/tmp`.";
+
 async function runOne({ task, arm, model, attempt }, opts, host) {
 	const workspace = mkdtempSync(join(tmpdir(), "tool-ab-"));
+	const scratch = mkdtempSync(join(tmpdir(), "tool-ab-tmp-"));
 	try {
 		await task.prepare(workspace);
 		const proc = await runPi({
 			cwd: workspace,
-			prompt: task.prompt,
+			prompt: `${task.prompt}\n\n${SCRATCH_PROMPT}`,
 			model,
 			thinking: opts.thinking,
 			extensions: [...providerExtensions(model, opts.providerExtensions), ...arm.builtins.map((name) => `builtin:${name}`), ...(arm.extension ? [join(REPO, "index.ts")] : [])],
 			excludeTools: arm.exclude,
 			tools: arm.tools,
 			// Empty unless the arm names it, so a PI_HASHLINE_BUILTIN where the harness runs changes no arm.
-			env: { PI_HASHLINE_BUILTIN: "", ...arm.env },
+			env: { PI_HASHLINE_BUILTIN: "", ...arm.env, TMPDIR: scratch },
 			cli: host.cli,
 			timeoutMs: opts.timeout * 1000,
 		});
@@ -663,6 +667,7 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 		return { set: task.set, task: task.id, arm: arm.name, model, attempt, pass: failure === null, failure, diffs: answer ? [answer] : diffs.slice(0, 5), durationMs: proc.durationMs, ...score };
 	} finally {
 		rmSync(workspace, { recursive: true, force: true });
+		rmSync(scratch, { recursive: true, force: true });
 	}
 }
 
