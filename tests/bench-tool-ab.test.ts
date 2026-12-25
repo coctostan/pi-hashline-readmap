@@ -629,7 +629,7 @@ describe("tool-ab.mjs through a stub host", () => {
 		mkdirSync(host);
 		// A host whose Pi CLI records the arguments, the PI_HASHLINE_BUILTIN and the TMPDIR it was launched with.
 		writeFileSync(join(host, "package.json"), JSON.stringify({ version: "0.0.0-stub", bin: { pi: "cli.mjs" } }));
-		writeFileSync(join(host, "cli.mjs"), "import { readdirSync } from \"node:fs\";\nconst { PI_HASHLINE_BUILTIN: builtin = null, TMPDIR: temp } = process.env;\nconsole.log(JSON.stringify({ type: \"stub\", argv: process.argv.slice(2), builtin, temp, tempFiles: readdirSync(temp) }));\n");
+		writeFileSync(join(host, "cli.mjs"), "import { mkdirSync, readdirSync, writeFileSync } from \"node:fs\";\nconst { PI_HASHLINE_BUILTIN: builtin = null, TMPDIR: temp } = process.env;\nconsole.log(JSON.stringify({ type: \"stub\", argv: process.argv.slice(2), builtin, temp, tempFiles: readdirSync(temp) }));\nwriteFileSync(temp + \"/pi-bash-1.log\", \"the whole output\\n\");\nmkdirSync(temp + \"/suite\");\n");
 	});
 
 	afterAll(() => {
@@ -666,16 +666,23 @@ describe("tool-ab.mjs through a stub host", () => {
 		expect(readRun(out)).toMatchObject({ host: { version: "0.0.0-stub", cli: join(host, "cli.mjs") }, spent: 0, skipped: 0 });
 	}, 120_000);
 
-	it("gives each run an empty TMPDIR of its own, names it in the prompt, and removes it after", () => {
+	it("gives each run an empty TMPDIR of its own, and keeps the files left in it beside the trace", () => {
 		const own = join(scratch, "temp-out");
 		const proc = run(["--models", "p/m", "--arms", "stock,bash-only", "--out", own, "--provider-extension", provider], { PI_COMPAT_HOST: host });
 		expect(proc.status, proc.stderr).toBe(0);
-		const runs: Array<{ argv: string[]; temp: string; tempFiles: string[] }> = ["stock", "bash-only"].map((arm) => JSON.parse(readFileSync(join(own, "traces/p_m", arm, "ansi-cursor-codes#1.jsonl"), "utf8").split("\n")[0]));
+		const arms = ["stock", "bash-only"];
+		const runs: Array<{ argv: string[]; temp: string; tempFiles: string[] }> = arms.map((arm) => JSON.parse(readFileSync(join(own, "traces/p_m", arm, "ansi-cursor-codes#1.jsonl"), "utf8").split("\n")[0]));
 		expect(new Set([tmpdir(), ...runs.map(({ temp }) => temp)]).size).toBe(3);
 		for (const { argv, temp, tempFiles } of runs) {
 			expect(tempFiles).toEqual([]);
 			expect(existsSync(temp)).toBe(false);
 			expect(argv.at(-1)).toMatch(/\$TMPDIR.*\/tmp/);
+		}
+		// Pi saves an output it cuts there, and the trace names it.
+		for (const arm of arms) {
+			const kept = join(own, "traces/p_m", arm, "ansi-cursor-codes#1.files");
+			expect(readdirSync(kept)).toEqual(["pi-bash-1.log"]);
+			expect(readFileSync(join(kept, "pi-bash-1.log"), "utf8")).toBe("the whole output\n");
 		}
 	}, 60_000);
 

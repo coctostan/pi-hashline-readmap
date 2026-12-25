@@ -67,11 +67,12 @@
  *   --list               Print the selected task ids and exit
  *
  * Writes DIR/run.json (options, host, each extension's commit, the total spent), DIR/results.jsonl (one line per run),
- * DIR/traces/<model>/<arm>/<task>#<repeat>.jsonl and DIR/summary.md.
+ * DIR/traces/<model>/<arm>/<task>#<repeat>.jsonl, beside it in <task>#<repeat>.files/ the files the run left in its
+ * TMPDIR, such as the full outputs a trace names, and DIR/summary.md.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cp, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -653,6 +654,11 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 		const traceDir = join(opts.out, "traces", model.replace(/[^\w.-]+/g, "_"), arm.name);
 		mkdirSync(traceDir, { recursive: true });
 		writeFileSync(join(traceDir, `${task.id}#${attempt}.jsonl`), proc.stdout + (proc.stderr ? `\n${JSON.stringify({ type: "stderr", text: proc.stderr })}\n` : ""));
+		// Pi saves each output it cuts in TMPDIR and the trace names that file; folders there are test suites' own.
+		const left = readdirSync(scratch, { withFileTypes: true }).filter((entry) => entry.isFile());
+		const keptDir = join(traceDir, `${task.id}#${attempt}.files`);
+		if (left.length) mkdirSync(keptDir, { recursive: true });
+		for (const { name } of left) copyFileSync(join(scratch, name), join(keptDir, name));
 		// A check the workspace breaks is a failed run: thrown on, the run's cost would go unrecorded and the batch stop.
 		const diffs = await task.verify(workspace, CHECK_TIMEOUT_MS).catch((error) => [`check threw: ${error.message}`.slice(0, 300)]);
 		const score = scoreRun(proc.stdout);
