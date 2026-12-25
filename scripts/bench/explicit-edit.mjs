@@ -199,7 +199,8 @@ export function writeTree(root, files) {
 	}
 }
 
-function readTree(root) {
+/** Every file under `root` by its path from there, a symlink as null. */
+export function readTree(root) {
 	const out = new Map();
 	const walk = (dir) => {
 		for (const name of readdirSync(dir)) {

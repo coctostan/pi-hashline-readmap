@@ -32,7 +32,8 @@
  * Tasks: the locate-first tasks (scripts/bench/locate-tasks), each on the pinned snapshot
  * committed into a fresh git repo and scored by its checker in a child process; past fixes of this
  * repo (scripts/bench/real-fix-tasks), each on the tree before the fix, scored by the fix's own
- * tests, which arrive once the model is done; and an Explicit Edit control
+ * tests, which arrive once the model is done; edits to a file that a command rewrites between them
+ * (scripts/bench/changing-file-tasks), scored byte-exact; and an Explicit Edit control
  * (scripts/bench/explicit-edit.mjs), scored byte-exact. Each task and model runs every arm back to
  * back, the arm order rotating; every first repeat runs before any second.
  *
@@ -48,9 +49,10 @@
  *   --max-cost USD       Spending cap for the whole run, resumed runs included (required)
  *   --arms LIST          Comma-separated arms (default: all)
  *   --tasks IDS          Comma-separated task ids from any set, or the names `locate` (every locate
- *                        task), `real-fix` (every past fix) and `edit-sample` (one Explicit Edit
- *                        task per family, as explicit-edit.mjs --sample 1 picks) (default: every
- *                        locate task and the Explicit Edit control tasks)
+ *                        task), `real-fix` (every past fix), `changing-file` (every file that
+ *                        changes midway) and `edit-sample` (one Explicit Edit task per family,
+ *                        as explicit-edit.mjs --sample 1 picks) (default: every locate task and
+ *                        the Explicit Edit control tasks)
  *   --repeat N           Runs of every (task, model, arm) (default: 2)
  *   --concurrency N      Parallel Pi processes (default: 2)
  *   --timeout S          Seconds per run (default: 300)
@@ -77,7 +79,8 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { selectCompatHost } from "../pi-compat-host.mjs";
 import { escapeRegExp, scoreSession } from "./confusion.mjs";
-import { ensureBenchCheckout, loadTasks, providerExtensions, selectTasks as sampleEditTasks, verifyTree, writeTree } from "./explicit-edit.mjs";
+import { CHANGING_FILE_TASKS } from "./changing-file-tasks/tasks.mjs";
+import { ensureBenchCheckout, loadTasks, providerExtensions, readTree, selectTasks as sampleEditTasks, verifyTree, writeTree } from "./explicit-edit.mjs";
 import { runPi, summarizeEvents } from "./lib.mjs";
 import { extractSnapshot, SNAPSHOT, TASKS } from "./locate-tasks/tasks.mjs";
 import { REAL_FIX_TASKS } from "./real-fix-tasks/tasks.mjs";
@@ -207,6 +210,25 @@ export function realFixTask(task, modules = realpathSync(join(REPO, "node_module
 	};
 }
 
+/** A file that a command rewrites midway: its folder's start tree, which must end with the files of its expected tree and no other change. */
+export function changingFileTask(task) {
+	const tree = (name) => join(REPO, "scripts/bench/changing-file-tasks", task.id, name);
+	return {
+		set: "changing-file",
+		id: task.id,
+		prompt: task.prompt,
+		prepare: async (dir) => {
+			await cp(tree("start"), dir, { recursive: true });
+			commitWorkspace(dir, "start");
+		},
+		verify: async (dir) => {
+			const expected = Object.fromEntries([...readTree(tree("start")), ...readTree(tree("expected"))]);
+			// A file the model adds, as `.git` is, undoes nothing.
+			return verifyTree(dir, expected).filter((diff) => !diff.startsWith("extra "));
+		},
+	};
+}
+
 /** An Explicit Edit task: its input tree, compared byte-exact with its expected tree, so no `.git`. */
 function editTask(task) {
 	return {
@@ -220,7 +242,7 @@ function editTask(task) {
 
 async function selectTasks(opts) {
 	const locate = TASKS.map(locateTask);
-	const own = [...locate, ...REAL_FIX_TASKS.map((task) => realFixTask(task))];
+	const own = [...locate, ...REAL_FIX_TASKS.map((task) => realFixTask(task)), ...CHANGING_FILE_TASKS.map(changingFileTask)];
 	const wanted = opts.tasks ?? [...locate.map((task) => task.id), ...DEFAULT_EDIT_TASKS];
 	const needsEdit = wanted.some((id) => !own.some((task) => task.id === id || task.set === id));
 	const benchCommit = needsEdit ? ensureBenchCheckout(opts.benchDir) : null;
@@ -341,7 +363,7 @@ export function answerCall(stdout, { repo, home } = { repo: REPO, home: homedir(
 	return null;
 }
 
-const SETS = ["locate", "real-fix", "edit"];
+const SETS = ["locate", "real-fix", "changing-file", "edit"];
 /** Each metric of one run; null leaves the run out of that metric. */
 const METRICS = {
 	pass: (run) => Number(run.pass),

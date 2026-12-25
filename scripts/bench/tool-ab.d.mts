@@ -1,3 +1,4 @@
+import type { ChangingFileTask } from "./changing-file-tasks/tasks.mjs";
 import type { EventSummary } from "./lib.mjs";
 import type { LocateTask } from "./locate-tasks/tasks.mjs";
 import type { RealFixTask } from "./real-fix-tasks/tasks.mjs";
@@ -6,7 +7,7 @@ import type { RealFixTask } from "./real-fix-tasks/tasks.mjs";
 export interface Arm { name: string; extension: boolean; builtins: string[]; exclude: string[]; tools: string[]; env: Record<string, string> }
 export const ARMS: Arm[];
 
-export type TaskSet = "locate" | "real-fix" | "edit";
+export type TaskSet = "locate" | "real-fix" | "changing-file" | "edit";
 export interface AbTask {
   set: TaskSet;
   id: string;
@@ -18,6 +19,7 @@ export interface AbTask {
 export function locateTask(task: LocateTask): AbTask;
 /** `modules`: the node_modules to copy into the workspace, by default this checkout's. */
 export function realFixTask(task: RealFixTask, modules?: string): AbTask;
+export function changingFileTask(task: ChangingFileTask): AbTask;
 /** A hash of a checkout's uncommitted changes under `paths`, by default what an extension arm loads or scores with; null when none. */
 export function treeChanges(repo: string, paths?: string[]): string | null;
 /** The selected host, run from outside `repo`: one inside is replaced by its version installed under `cacheDir`. */

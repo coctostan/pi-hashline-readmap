@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CHANGING_FILE_TASKS } from "../scripts/bench/changing-file-tasks/tasks.mjs";
 import { TASKS } from "../scripts/bench/locate-tasks/tasks.mjs";
 import { REAL_FIX_TASKS } from "../scripts/bench/real-fix-tasks/tasks.mjs";
 import { answerCall, ARMS, benchHost, checkoutTree, formatSummary, guardedWorker, locateTask, planJobs, runJobs, scoreRun, summarizeRuns, treeChanges, type RunResult } from "../scripts/bench/tool-ab.mjs";
@@ -808,6 +809,7 @@ describe("tool-ab.mjs task names", () => {
 	it.each([
 		["locate", TASKS],
 		["real-fix", REAL_FIX_TASKS],
+		["changing-file", CHANGING_FILE_TASKS],
 	])("needs no Explicit Edit checkout for the %s tasks alone", (set, tasks) => {
 		const absent = join(checkout, "absent/bench");
 		const proc = spawnSync(process.execPath, [join(bench, "tool-ab.mjs"), "--list", "--bench-dir", absent, "--tasks", set], { encoding: "utf8" });

@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "defaults": { "concurrency": 1, "retries": 3, "delayMs": 1000 },
+  "queues": {
+    "email": {
+      "concurrency": 4,
+      "retries": 3,
+      "delayMs": 500
+    },
+    "sms": {
+      "concurrency": 2,
+      "retries": 3,
+      "delayMs": 500
+    },
+    "push": {
+      "concurrency": 8,
+      "retries": 2,
+      "delayMs": 250
+    },
+    "webhooks": {
+      "concurrency": 6,
+      "retries": 3,
+      "delayMs": 1000
+    },
+    "invoices": {
+      "concurrency": 2,
+      "retries": 3,
+      "delayMs": 2000
+    },
+    "receipts": {
+      "concurrency": 2,
+      "retries": 3,
+      "delayMs": 2000
+    },
+    "thumbnails": {
+      "concurrency": 4,
+      "retries": 1,
+      "delayMs": 0
+    },
+    "transcodes": {
+      "concurrency": 1,
+      "retries": 2,
+      "delayMs": 5000
+    },
+    "search-index": {
+      "concurrency": 3,
+      "retries": 3,
+      "delayMs": 1000
+    },
+    "analytics": {
+      "concurrency": 8,
+      "retries": 1,
+      "delayMs": 0
+    },
+    "exports": {
+      "concurrency": 1,
+      "retries": 2,
+      "delayMs": 3000
+    },
+    "imports": {
+      "concurrency": 1,
+      "retries": 2,
+      "delayMs": 3000
+    },
+    "cleanup": {
+      "concurrency": 1,
+      "retries": 1,
+      "delayMs": 0
+    },
+    "audit-log": {
+      "concurrency": 2,
+      "retries": 5,
+      "delayMs": 1000
+    }
+  }
+}
