@@ -423,24 +423,29 @@ export function formatSummary({ rows, results, meta }) {
 /** What an extension arm loads, and the harness that scores it; other paths, such as docs or an --out inside the repo, may change. */
 const TREATMENT_PATHS = ["index.ts", "src", "prompts", "scripts", "package.json", "package-lock.json"];
 
-/**
- * A hash of a checkout's uncommitted changes under `paths`, null when it has none.
- * shortcut: covers tracked changes and untracked names, not untracked contents; hash those too if a resume must vouch for them.
- */
+const shortHash = (data) => createHash("sha256").update(data).digest("hex").slice(0, 16);
+
+/** A hash of a checkout's uncommitted changes under `paths`, untracked files' contents among them, null when it has none. */
 export function treeChanges(repo, paths = TREATMENT_PATHS) {
 	const git = (...args) => execFileSync("git", ["-C", repo, ...args, "--", ...paths], { encoding: "utf8" });
-	const changes = git("status", "--porcelain") + git("diff", "HEAD", "--binary");
-	return changes ? createHash("sha256").update(changes).digest("hex").slice(0, 16) : null;
+	const untracked = git("ls-files", "-z", "--others", "--exclude-standard").split("\0").filter(Boolean);
+	const contents = untracked.length ? execFileSync("git", ["-C", repo, "hash-object", "--", ...untracked], { encoding: "utf8" }) : "";
+	const changes = git("status", "--porcelain") + git("diff", "HEAD", "--binary") + contents;
+	return changes ? shortHash(changes) : null;
 }
 
-/** A provider extension as run.json names it: its commit and its folder's uncommitted changes, both null when git doesn't track it. */
+/**
+ * A provider extension as run.json names it: its commit and a hash of its folder's uncommitted changes, or, when git
+ * doesn't track it, a null commit and a hash of the file.
+ * shortcut: an untracked provider's imports go unseen; hash its folder if one that has any is used.
+ */
 function providerSource(path) {
 	const dir = dirname(path);
 	const git = (...args) => execFileSync("git", ["-C", dir, ...args], { stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" }).trim();
 	try {
 		git("ls-files", "--error-unmatch", "--", basename(path));
 	} catch {
-		return { path, commit: null, changes: null };
+		return { path, commit: null, changes: shortHash(readFileSync(path)) };
 	}
 	return { path, commit: git("rev-parse", "HEAD"), changes: treeChanges(dir, ["."]) };
 }

@@ -434,7 +434,10 @@ describe("treeChanges", () => {
 			const edited = treeChanges(repo);
 			expect(edited).toMatch(/^[0-9a-f]{16}$/);
 			writeFileSync(join(repo, "src/b.ts"), "export const b = 1;\n");
-			expect(treeChanges(repo)).not.toBe(edited);
+			const added = treeChanges(repo);
+			expect(added).not.toBe(edited);
+			writeFileSync(join(repo, "src/b.ts"), "export const b = 2;\n");
+			expect(treeChanges(repo)).not.toBe(added);
 		} finally {
 			rmSync(repo, { recursive: true, force: true });
 		}
@@ -655,13 +658,18 @@ describe("tool-ab.mjs through a stub host", () => {
 
 	it("names the commit of each provider extension in run.json, and none for one git doesn't track", () => {
 		const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: dirname(provider), encoding: "utf8" }).trim();
-		expect(readRun(out).providerExtensions).toEqual([{ path: provider, commit, changes: null }]);
 		const untracked = join(scratch, "untracked.ts");
 		writeFileSync(untracked, "export default () => {};\n");
 		const other = join(scratch, "untracked-out");
-		const proc = run(["--models", "p/m", "--arms", "stock", "--out", other, "--provider-extension", untracked], { PI_COMPAT_HOST: host });
+		const start = (...extra: string[]) => run(["--models", "p/m", "--arms", "stock", "--out", other, "--provider-extension", provider, "--provider-extension", untracked, ...extra], { PI_COMPAT_HOST: host });
+		const proc = start();
 		expect(proc.status, proc.stderr).toBe(0);
-		expect(readRun(other).providerExtensions).toEqual([{ path: untracked, commit: null, changes: null }]);
+		expect(readRun(other).providerExtensions).toEqual([{ path: provider, commit, changes: null }, { path: untracked, commit: null, changes: expect.stringMatching(/^[0-9a-f]{16}$/) }]);
+		expect(start("--resume").status).toBe(0);
+		writeFileSync(untracked, "export default () => { /* changed */ };\n");
+		const changed = start("--resume");
+		expect(changed.status).not.toBe(0);
+		expect(changed.stderr).toContain("--resume: providerExtensions changed");
 	}, 60_000);
 
 	it("refuses a directory that holds results without --resume", () => {
