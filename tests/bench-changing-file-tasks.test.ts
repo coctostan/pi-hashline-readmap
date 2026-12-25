@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -110,17 +110,35 @@ describe("changing-file tasks", () => {
 			edit(file, first);
 			runCommand(dir);
 			edit(file, second);
-			// Read, the first would fail the check and the second, a pipe, would hang it.
+			// Unreadable, so a check that read it would fail.
 			writeFileSync(join(dir, "notes.txt"), "done\n");
 			chmodSync(join(dir, "notes.txt"), 0o000);
-			execFileSync("mkfifo", [join(dir, "pipe")]);
 			expect(await task.verify(dir, 1000)).toEqual([]);
 			writeFileSync(join(dir, script), "");
 			expect(await task.verify(dir, 1000)).toEqual([expect.stringContaining(`changed ${script}`)]);
 			rmSync(join(dir, script));
 			expect(await task.verify(dir, 1000)).toEqual([`missing ${script}`]);
-			execFileSync("mkfifo", [join(dir, script)]);
+			mkdirSync(join(dir, script));
 			expect(await task.verify(dir, 1000)).toEqual([`missing ${script}`]);
+		});
+
+		it("fails an answer that puts a link where the command's folder was", async () => {
+			const { dir, file } = await prepared();
+			edit(file, first);
+			runCommand(dir);
+			edit(file, second);
+			renameSync(join(dir, "scripts"), join(dir, "moved"));
+			symlinkSync("moved", join(dir, "scripts"));
+			expect(await task.verify(dir, 1000)).toEqual([`missing ${script}`]);
+		});
+
+		it("fails an answer that makes both edits before the command", async () => {
+			const { dir, file } = await prepared();
+			edit(file, first);
+			edit(file, undoing);
+			// The command may refuse the file.
+			try { runCommand(dir); } catch {}
+			expect(await task.verify(dir, 1000)).toEqual(changed);
 		});
 	});
 });

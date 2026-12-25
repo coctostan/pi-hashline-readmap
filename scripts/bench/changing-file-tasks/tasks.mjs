@@ -20,7 +20,7 @@ const tasks = [
 	{
 		id: "release-changelog",
 		steps: [
-			"In `CHANGELOG.md`, add the entry ``- `stats` prints dates as dates. (#413)`` as the last entry under `### Fixed` of the `## Unreleased` section.",
+			"In `CHANGELOG.md`, add the entry ``- `stats` prints dates as dates. (#413)`` under `### Fixed` of the `## Unreleased` section, on the line right below the last entry there.",
 			"Run `node scripts/release.mjs 2.4.0 2026-03-02`, which turns that section into the 2.4.0 release and starts a new, empty `## Unreleased` section above it.",
 			"Add the entry ``- `join` keeps the column order of the first file. (#415)`` as the only entry under `### Fixed` of the new `## Unreleased` section, with one blank line before it and one after, as in the other sections.",
 		],

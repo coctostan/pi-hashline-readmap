@@ -223,10 +223,11 @@ export function changingFileTask(task) {
 		},
 		verify: async (dir) => {
 			const expected = new Map([...readTree(tree("start")), ...readTree(tree("expected"))]);
-			// Only these paths are read: a file the model adds undoes nothing, and reading one, such as a pipe, may hang.
+			// Only these paths are read, and never through a link: a file the model adds undoes nothing, and reading one, such as a pipe, may hang.
 			return [...expected].flatMap(([path, want]) => {
 				const file = join(dir, path);
-				if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) return [`missing ${path}`];
+				const isOwnFile = lstatSync(file, { throwIfNoEntry: false })?.isFile() && realpathSync(file) === join(realpathSync(dir), path);
+				if (!isOwnFile) return [`missing ${path}`];
 				const got = readFileSync(file);
 				return got.equals(want) ? [] : [`changed ${path}${describeByteDiff(got, want)}`];
 			});
