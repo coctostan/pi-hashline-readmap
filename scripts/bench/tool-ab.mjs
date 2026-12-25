@@ -115,16 +115,16 @@ function runCheck(args, timeoutMs, options = {}) {
 		const child = spawn(process.execPath, args, { ...options, detached: true, stdio: ["ignore", "pipe", "pipe"] });
 		let stdout = "";
 		let stderr = "";
-		let timedOut = false;
 		child.stdout.on("data", (d) => (stdout += d));
 		child.stderr.on("data", (d) => (stderr += d));
 		const timer = setTimeout(() => {
-			timedOut = true;
 			try { process.kill(-child.pid, "SIGKILL"); } catch {}
+			// Not on close, which waits for any process that left the group with the output open.
+			done(null);
 		}, timeoutMs);
 		child.on("close", (code) => {
 			clearTimeout(timer);
-			done(timedOut ? null : { code, stdout, stderr });
+			done({ code, stdout, stderr });
 		});
 	});
 }
@@ -196,10 +196,10 @@ export function realFixTask(task, modules = realpathSync(join(REPO, "node_module
 			const root = realpathSync(dir);
 			const problems = task.tests.flatMap((test) => {
 				const file = files.find((candidate) => relative(root, candidate.name) === test);
-				const results = file?.assertionResults.filter(({ status }) => status === "passed" || status === "failed") ?? [];
+				const results = file?.assertionResults.filter(({ status }) => !["skipped", "pending", "todo", "disabled"].includes(status)) ?? [];
 				// A file that doesn't load has no results, only its error.
 				if (!results.length) return [`${test} did not run${file?.message ? `: ${file.message}` : ""}`.slice(0, 300)];
-				return results.filter(({ status }) => status === "failed").map(({ fullName }) => fullName);
+				return results.filter(({ status }) => status !== "passed").map(({ fullName }) => `${fullName}`);
 			});
 			if (problems.length) return problems;
 			return check.code === 0 ? [] : [checkExited("hidden tests", check)];

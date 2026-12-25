@@ -389,9 +389,11 @@ describe("locateTask", () => {
 		expect(await ansi.verify(dir, 30_000)).toEqual([expect.stringMatching(/^cursor codes: got/)]);
 	}, 30_000);
 
-	it("fails a check that hangs once its timeout passes", async () => {
-		writeFileSync(join(dir, "src/ansi.ts"), "while (true) {}\nexport const stripAnsi = (s: string) => s;\n");
+	it("fails a check that hangs once its timeout passes, though a process it left holds its output open", async () => {
+		writeFileSync(join(dir, "src/ansi.ts"), 'import { spawn } from "node:child_process";\nspawn("sleep", ["20"], { detached: true, stdio: "inherit" });\nwhile (true) {}\nexport const stripAnsi = (s: string) => s;\n');
+		const started = Date.now();
 		expect(await ansi.verify(dir, 2000)).toEqual(["check timed out after 2s"]);
+		expect(Date.now() - started).toBeLessThan(10_000);
 	}, 30_000);
 
 	it("leaves no git maintenance running in the background to write into the workspace", () => {

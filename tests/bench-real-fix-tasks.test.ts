@@ -90,6 +90,16 @@ describe("real-fix tasks", () => {
 		expect(await task.verify(dir, CHECK_MS)).toContainEqual(expect.stringContaining("runs a section through its subsections"));
 	}, 300_000);
 
+	/** Verify against a stand-in for vitest that writes `report`, a JavaScript expression, and exits with `code`. */
+	const verifyReport = (report: string, code: number) => {
+		const packages = newDir("packages");
+		mkdirSync(join(packages, "vitest"));
+		writeFileSync(join(packages, "vitest/vitest.mjs"), `import { writeFileSync } from "node:fs";
+writeFileSync(process.argv.at(-1).split("=")[1], ${report});
+process.exit(${code});
+`);
+		return realFixTask(REAL_FIX_TASKS.find(({ id }) => id === "markdown-sections")!, packages).verify(newDir("report"), CHECK_MS);
+	};
 	const ran = { status: "passed", fullName: "a" };
 	const notRun = ["tests/readmap-mappers-files.test.ts did not run"];
 	it.concurrent.each([
@@ -97,18 +107,15 @@ describe("real-fix tasks", () => {
 		["fails one with no hidden test", "tests/other.test.ts", [ran], 0, notRun],
 		["fails one with only another file of that name", "tests/extra/tests/readmap-mappers-files.test.ts", [ran], 0, notRun],
 		["fails one whose hidden tests were all skipped", "tests/readmap-mappers-files.test.ts", [{ ...ran, status: "skipped" }], 0, notRun],
+		["fails one with a result that is neither a pass nor a skip", "tests/readmap-mappers-files.test.ts", [ran, { fullName: "b" }], 0, ["b"]],
 		["fails one of tests passing in a run that exits 1", "tests/readmap-mappers-files.test.ts", [ran], 1, ["hidden tests exited 1: "]],
 	])("%s", async (_name, file, assertionResults, code, expected) => {
-		// A stand-in for vitest that only writes the report.
-		const dir = newDir("report");
-		const packages = newDir("packages");
-		mkdirSync(join(packages, "vitest"));
-		writeFileSync(join(packages, "vitest/vitest.mjs"), `import { writeFileSync } from "node:fs";
-const report = { testResults: [{ name: process.cwd() + "/${file}", message: "", assertionResults: ${JSON.stringify(assertionResults)} }] };
-writeFileSync(process.argv.at(-1).split("=")[1], JSON.stringify(report));
-process.exit(${code});
-`);
-		expect(await realFixTask(REAL_FIX_TASKS.find(({ id }) => id === "markdown-sections")!, packages).verify(dir, CHECK_MS)).toEqual(expected);
+		const report = `JSON.stringify({ testResults: [{ name: process.cwd() + "/${file}", message: "", assertionResults: ${JSON.stringify(assertionResults)} }] })`;
+		expect(await verifyReport(report, code)).toEqual(expected);
+	}, 60_000);
+
+	it.concurrent("throws on a report cut short, which the harness records as a failed run", async () => {
+		await expect(verifyReport('\'{"testResults":[\'', 0)).rejects.toThrow(/JSON/);
 	}, 60_000);
 
 	// On a real copy of node_modules, as in a run.
