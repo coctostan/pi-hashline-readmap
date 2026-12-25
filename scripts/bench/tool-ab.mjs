@@ -3,7 +3,8 @@
  * A/B of tool arms: does an agent do better with this extension's `find`, `ls` and `grep`, or with
  * bash (tools-vs-bash (Each search tool earns its place over bash)), and with its `read`, `edit`
  * and `write`, or with Pi's own or bash (read-edit-ab (Read and edit are measured against the
- * alternatives))? Each run is one task in a fresh workspace, through the
+ * alternatives)), or with bash alone, with or without `codemode` (hashline-worth (Hashline is tested
+ * against bash and plain Pi))? Each run is one task in a fresh workspace, through the
  * selected host's own Pi CLI (PI_COMPAT_HOST, else the locked Pi), headless (`pi -p --mode json`).
  * The system prompt names the host's docs, so a host inside this checkout is replaced by its version
  * installed under ~/.cache/pi-hashline-readmap/bench-hosts, and a run after which the checkout's tree
@@ -18,8 +19,15 @@
  *   pi-read           no-ls-find with PI_HASHLINE_BUILTIN=read: Pi's read
  *   pi-read-edit      no-ls-find with PI_HASHLINE_BUILTIN=read,edit,write: Pi's three
  *   bash-read-edit    the extension with --exclude-tools ls,find,read,edit,write: bash in their place
+ *   bash-only         stock Pi with --exclude-tools read,edit,write: bash alone
+ *   scripting         bash-only plus Pi's codemode (-e builtin:codemode --tools +codemode)
+ *   pi-codemode       stock Pi plus codemode
+ *   hashline-codemode the extension's defaults plus codemode
  *
  * An arm is what it declares: text in another tool naming an excluded one, and bash's hints, stay.
+ *
+ * This checkout and its GitHub repository may hold a task's answer, so a run with a tool call that
+ * names either, a codemode script's calls among them, fails as `answer-reached`.
  *
  * Tasks: the locate-first tasks (scripts/bench/locate-tasks), each on the pinned snapshot
  * committed into a fresh git repo and scored by its checker in a child process, and an Explicit
@@ -36,7 +44,7 @@
  * Options:
  *   --models LIST        Comma-separated Pi models (required)
  *   --max-cost USD       Spending cap for the whole run, resumed runs included (required)
- *   --arms LIST          Comma-separated arms (default: all eight)
+ *   --arms LIST          Comma-separated arms (default: all)
  *   --tasks IDS          Comma-separated task ids from either set, or the names `locate` (every
  *                        locate task) and `edit-sample` (one Explicit Edit task per family, as
  *                        explicit-edit.mjs --sample 1 picks) (default: every locate task and the
@@ -48,23 +56,24 @@
  *   --out DIR            Results directory (default: tmp/bench-results/tool-ab-<timestamp>); one
  *                        that holds results needs --resume
  *   --resume             Skip runs already in DIR/results.jsonl, counting their cost; refused when
- *                        the host, the extension's tree, the snapshot, thinking or timeout changed
+ *                        the host, the extension's tree, a provider extension, the snapshot,
+ *                        thinking or timeout changed
  *   --provider-extension PATH   Extra extension that provides the model (repeatable)
  *   --bench-dir DIR      Explicit Edit checkout (default: tmp/explicit-edit-benchmark, cloned if missing)
  *   --list               Print the selected task ids and exit
  *
- * Writes DIR/run.json (options, host, the total spent), DIR/results.jsonl (one line per run),
+ * Writes DIR/run.json (options, host, each extension's commit, the total spent), DIR/results.jsonl (one line per run),
  * DIR/traces/<model>/<arm>/<task>#<repeat>.jsonl and DIR/summary.md.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { selectCompatHost } from "../pi-compat-host.mjs";
-import { scoreSession } from "./confusion.mjs";
+import { escapeRegExp, scoreSession } from "./confusion.mjs";
 import { ensureBenchCheckout, loadTasks, providerExtensions, selectTasks as sampleEditTasks, verifyTree, writeTree } from "./explicit-edit.mjs";
 import { runPi, summarizeEvents } from "./lib.mjs";
 import { extractSnapshot, SNAPSHOT, TASKS } from "./locate-tasks/tasks.mjs";
@@ -74,16 +83,21 @@ const CHECK_SCRIPT = join(REPO, "scripts/bench/locate-tasks/check.mjs");
 const CHECK_TIMEOUT_MS = 60_000;
 
 const LS_FIND = ["ls", "find"];
-/** `tools` adds to the defaults (`+ls` declares a deferred tool); `env`'s PI_HASHLINE_BUILTIN leaves those tools to Pi's built-ins. */
+const READ_EDIT_WRITE = ["read", "edit", "write"];
+/** `builtins` are Pi's own extensions, off under --no-extensions; `tools` adds to the defaults (`+ls` declares a deferred tool); `env`'s PI_HASHLINE_BUILTIN leaves those tools to Pi's built-ins. */
 export const ARMS = [
-	{ name: "stock", extension: false, exclude: [], tools: [], env: {} },
-	{ name: "extension", extension: true, exclude: [], tools: ["+ls", "+find"], env: {} },
-	{ name: "no-ls-find", extension: true, exclude: LS_FIND, tools: [], env: {} },
-	{ name: "no-ls-find-grep", extension: true, exclude: [...LS_FIND, "grep"], tools: [], env: {} },
-	{ name: "pi-edit", extension: true, exclude: LS_FIND, tools: [], env: { PI_HASHLINE_BUILTIN: "edit,write" } },
-	{ name: "pi-read", extension: true, exclude: LS_FIND, tools: [], env: { PI_HASHLINE_BUILTIN: "read" } },
-	{ name: "pi-read-edit", extension: true, exclude: LS_FIND, tools: [], env: { PI_HASHLINE_BUILTIN: "read,edit,write" } },
-	{ name: "bash-read-edit", extension: true, exclude: [...LS_FIND, "read", "edit", "write"], tools: [], env: {} },
+	{ name: "stock", extension: false, builtins: [], exclude: [], tools: [], env: {} },
+	{ name: "extension", extension: true, builtins: [], exclude: [], tools: ["+ls", "+find"], env: {} },
+	{ name: "no-ls-find", extension: true, builtins: [], exclude: LS_FIND, tools: [], env: {} },
+	{ name: "no-ls-find-grep", extension: true, builtins: [], exclude: [...LS_FIND, "grep"], tools: [], env: {} },
+	{ name: "pi-edit", extension: true, builtins: [], exclude: LS_FIND, tools: [], env: { PI_HASHLINE_BUILTIN: "edit,write" } },
+	{ name: "pi-read", extension: true, builtins: [], exclude: LS_FIND, tools: [], env: { PI_HASHLINE_BUILTIN: "read" } },
+	{ name: "pi-read-edit", extension: true, builtins: [], exclude: LS_FIND, tools: [], env: { PI_HASHLINE_BUILTIN: "read,edit,write" } },
+	{ name: "bash-read-edit", extension: true, builtins: [], exclude: [...LS_FIND, ...READ_EDIT_WRITE], tools: [], env: {} },
+	{ name: "bash-only", extension: false, builtins: [], exclude: READ_EDIT_WRITE, tools: [], env: {} },
+	{ name: "scripting", extension: false, builtins: ["codemode"], exclude: READ_EDIT_WRITE, tools: ["+codemode"], env: {} },
+	{ name: "pi-codemode", extension: false, builtins: ["codemode"], exclude: [], tools: ["+codemode"], env: {} },
+	{ name: "hashline-codemode", extension: true, builtins: ["codemode"], exclude: [], tools: ["+codemode"], env: {} },
 ];
 
 /** The Explicit Edit control: three families at three scales, where the prompt names every file. */
@@ -238,12 +252,39 @@ export function scoreRun(stdout) {
 	};
 }
 
+const GITHUB_REPO = "coctostan/pi-hashline-readmap";
+
+/**
+ * The arguments, cut to the text around the name, of the first tool call that names `repo` or its GitHub
+ * repository, where a task's fix can be read, else null. A checkout under `home` is also named by `~/` and `$HOME/`.
+ * shortcut: a relative path into the checkout, or its name built inside a shell command, goes unseen, and a call
+ * that only writes the repository's name counts; read the call in `diffs` if a trace looks wrongly judged.
+ */
+export function answerCall(stdout, { repo, home } = { repo: REPO, home: homedir() }) {
+	const fromHome = relative(home, repo);
+	// The arguments are JSON, so a quote that closes "$HOME" comes escaped.
+	const checkout = fromHome.startsWith("..") ? escapeRegExp(repo) : `(${escapeRegExp(home)}|~|\\$HOME|\\$\\{HOME\\})(\\\\")?/${escapeRegExp(fromHome)}`;
+	// No folder before the path (a copy at /tmp/Users/…), and no longer name after either.
+	const names = new RegExp(`((?<!/[\\w.-]*[\\w-])${checkout}|(?<![\\w.-])${escapeRegExp(GITHUB_REPO)}(\\.git)?)(?![\\w+~-]|\\.+\\w)`, "i");
+	for (const line of stdout.split("\n")) {
+		let event;
+		try { event = JSON.parse(line); } catch { continue; }
+		if (event.type !== "tool_execution_start") continue;
+		const args = JSON.stringify(event.args) ?? "";
+		const found = names.exec(args);
+		if (found) return args.slice(Math.max(0, found.index - 150), found.index + 150);
+	}
+	return null;
+}
+
 const SETS = ["locate", "edit"];
 /** Each metric of one run; null leaves the run out of that metric. */
 const METRICS = {
 	pass: (run) => Number(run.pass),
 	inputTokens: (run) => run.inputTokens,
+	outputTokens: (run) => run.tokens - run.inputTokens,
 	cost: (run) => run.cost,
+	wallTime: (run) => run.durationMs / 1000,
 	toolCalls: (run) => Object.values(run.toolCalls).reduce((sum, n) => sum + n, 0),
 	errors: (run) => run.confusion.errors,
 	rejected: (run) => run.confusion.rejected,
@@ -257,6 +298,12 @@ const METRICS = {
 };
 const mean = (values) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null);
 
+/** An arm's place in ARMS; a name ARMS no longer holds comes last. */
+const armIndex = (name) => {
+	const index = ARMS.findIndex((arm) => arm.name === name);
+	return index === -1 ? ARMS.length : index;
+};
+
 /** One row per task set, model and arm: each metric's mean per run, and its spread between the repeats' means. */
 export function summarizeRuns(results) {
 	const groups = new Map();
@@ -266,10 +313,6 @@ export function summarizeRuns(results) {
 		groups.get(key).push(run);
 	}
 	const models = [...new Set(results.map((run) => run.model))];
-	const armIndex = (name) => {
-		const index = ARMS.findIndex((arm) => arm.name === name);
-		return index === -1 ? ARMS.length : index;
-	};
 	const order = ({ set, model, arm }) => [SETS.indexOf(set), models.indexOf(model), armIndex(arm)];
 	return [...groups.values()]
 		.sort((a, b) => {
@@ -300,7 +343,9 @@ export function summarizeRuns(results) {
 const COLUMNS = [
 	["pass", "Rate", 1, 100, "", "%"],
 	["inputTokens", "Input tokens", 0, 1, "", ""],
+	["outputTokens", "Output tokens", 0, 1, "", ""],
 	["cost", "Cost", 4, 1, "$", ""],
+	["wallTime", "Wall s", 1, 1, "", ""],
 	["toolCalls", "Tool calls", 1, 1, "", ""],
 	["errors", "Errors", 2, 1, "", ""],
 	["rejected", "Rejected", 2, 1, "", ""],
@@ -318,6 +363,26 @@ const EDIT_COLUMNS = [
 	["readsBeforeEdit", "Reads before edit", 1, 1, "", ""],
 ];
 
+/** A table row per task and model, in the order of `rows`, each cell an arm's passes over its runs. */
+function passesPerTask(rows, results) {
+	const arms = [...new Set(rows.map((row) => row.arm))].sort((a, b) => armIndex(a) - armIndex(b));
+	const groups = [...new Map(rows.map((row) => [`${row.set}|${row.model}`, row])).values()];
+	return [
+		`| Set | Model | Task | ${arms.join(" | ")} |`,
+		`|---|---|---|${arms.map(() => "---").join("|")}|`,
+		...groups.flatMap(({ set, model }) => {
+			const inGroup = results.filter((run) => run.set === set && run.model === model);
+			return [...new Set(inGroup.map((run) => run.task))].sort().map((task) => {
+				const cells = arms.map((arm) => {
+					const runs = inGroup.filter((run) => run.task === task && run.arm === arm);
+					return runs.length ? `${runs.filter((run) => run.pass).length}/${runs.length}` : "-";
+				});
+				return `| ${set} | ${model} | ${task} | ${cells.join(" | ")} |`;
+			});
+		}),
+	];
+}
+
 export function formatSummary({ rows, results, meta }) {
 	const cell = ({ mean: value, spread }, digits, scale, prefix, suffix) => (value === null
 		? "-"
@@ -329,7 +394,7 @@ export function formatSummary({ rows, results, meta }) {
 		`# Tool arms A/B — ${meta.models.join(", ")}`,
 		"",
 		`Pi ${meta.hostVersion} on ${meta.startedAt.slice(0, 10)}; arms ${meta.arms.join(", ")}; ${meta.repeat} repeat(s); spent $${meta.spent.toFixed(4)} of $${meta.maxCost}${meta.skipped ? `; ${meta.skipped} runs skipped at the cap` : ""}.`,
-		"Each cell is the mean per run; Δ is the spread, the largest minus the smallest per-repeat mean. Errors include rejected calls; calls before touch counts runs that edited.",
+		"Each cell is the mean per run; Δ is the spread, the largest minus the smallest per-repeat mean. Wall time runs from Pi's launch to its exit. Errors include rejected calls; calls before touch counts runs that edited.",
 		"",
 		`| Set | Model | Arm | Pass | ${headers(COLUMNS)} |`,
 		`|---|---|---|---|${COLUMNS.map(() => "---").join("|")}|`,
@@ -343,6 +408,10 @@ export function formatSummary({ rows, results, meta }) {
 		`|---|---|---|${EDIT_COLUMNS.map(() => "---").join("|")}|`,
 		...rows.map((row) => `| ${row.set} | ${row.model} | ${row.arm} | ${cells(row, EDIT_COLUMNS)} |`),
 		"",
+		"## Passes per task",
+		"",
+		...passesPerTask(rows, results),
+		"",
 		`## Failed runs (${failed.length})`,
 		"",
 		...failed.map((run) => `- ${run.set} ${run.model} ${run.arm} \`${run.task}#${run.attempt}\`: ${run.failure}${run.diffs[0] ? ` — ${run.diffs[0]}` : ""}`),
@@ -354,14 +423,35 @@ export function formatSummary({ rows, results, meta }) {
 /** What an extension arm loads, and the harness that scores it; other paths, such as docs or an --out inside the repo, may change. */
 const TREATMENT_PATHS = ["index.ts", "src", "prompts", "scripts", "package.json", "package-lock.json"];
 
+const shortHash = (data) => createHash("sha256").update(data).digest("hex").slice(0, 16);
+
+/** A hash of a checkout's uncommitted changes under `paths`, untracked files' contents among them, null when it has none. */
+export function treeChanges(repo, paths = TREATMENT_PATHS) {
+	const git = (...args) => execFileSync("git", ["-C", repo, ...args, "--", ...paths], { encoding: "utf8" });
+	const untracked = git("ls-files", "-z", "--others", "--exclude-standard").split("\0").filter(Boolean);
+	const contents = untracked.length ? execFileSync("git", ["-C", repo, "hash-object", "--", ...untracked], { encoding: "utf8" }) : "";
+	// The untracked names too: status gives a new folder's name, not its files'.
+	const changes = git("status", "--porcelain") + git("diff", "HEAD", "--binary") + untracked.join("\0") + contents;
+	return changes ? shortHash(changes) : null;
+}
+
 /**
- * A hash of a checkout's uncommitted changes under TREATMENT_PATHS, null when it has none.
- * shortcut: covers tracked changes and untracked names, not untracked contents; hash those too if a resume must vouch for them.
+ * A provider extension as run.json names it: its commit and a hash of its folder's uncommitted changes, or, when git
+ * doesn't track it, a null commit and a hash of the file, or of a folder's files outside node_modules.
+ * shortcut: what an untracked file imports goes unseen; pass its folder if one that imports any is used.
  */
-export function treeChanges(repo) {
-	const git = (...args) => execFileSync("git", ["-C", repo, ...args, "--", ...TREATMENT_PATHS], { encoding: "utf8" });
-	const changes = git("status", "--porcelain") + git("diff", "HEAD", "--binary");
-	return changes ? createHash("sha256").update(changes).digest("hex").slice(0, 16) : null;
+function providerSource(path) {
+	const dir = dirname(path);
+	const git = (...args) => execFileSync("git", ["-C", dir, ...args], { stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" }).trim();
+	try {
+		git("ls-files", "--error-unmatch", "--", basename(path));
+	} catch {
+		const files = statSync(path).isDirectory()
+			? readdirSync(path, { recursive: true }).filter((name) => !name.split(sep).includes("node_modules")).sort().map((name) => join(path, name)).filter((file) => statSync(file).isFile())
+			: [path];
+		return { path, commit: null, changes: shortHash(files.map((file) => `${file} ${shortHash(readFileSync(file))}`).join("\n")) };
+	}
+	return { path, commit: git("rev-parse", "HEAD"), changes: treeChanges(dir, ["."]) };
 }
 
 /** Where a host's version is installed when the selected one sits inside the checkout. */
@@ -432,14 +522,15 @@ export function checkoutTree(repo, exclude = []) {
 
 /**
  * `run` for each job, its result passed to `record`. A run after which the checkout's tree differs from
- * before the first is recorded failed, and the worker throws, so `runJobs` launches nothing more.
+ * before the first is recorded failed, as `answer-reached` if it was that, and the worker throws, so `runJobs` launches nothing more.
  */
 export function guardedWorker(run, record, { repo, exclude }) {
 	const before = checkoutTree(repo, exclude);
 	return async (job) => {
 		const result = await run(job);
 		const escaped = checkoutTree(repo, exclude) !== before;
-		const final = escaped ? { ...result, pass: false, failure: "checkout-changed" } : result;
+		const failure = result.failure === "answer-reached" ? result.failure : "checkout-changed";
+		const final = escaped ? { ...result, pass: false, failure } : result;
 		record(final);
 		if (escaped) throw new Error(`The checkout ${repo} changed during a run, so no more runs were launched: revert the change, then --resume`);
 		return final;
@@ -455,7 +546,7 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 			prompt: task.prompt,
 			model,
 			thinking: opts.thinking,
-			extensions: [...providerExtensions(model, opts.providerExtensions), ...(arm.extension ? [join(REPO, "index.ts")] : [])],
+			extensions: [...providerExtensions(model, opts.providerExtensions), ...arm.builtins.map((name) => `builtin:${name}`), ...(arm.extension ? [join(REPO, "index.ts")] : [])],
 			excludeTools: arm.exclude,
 			tools: arm.tools,
 			// Empty unless the arm names it, so a PI_HASHLINE_BUILTIN where the harness runs changes no arm.
@@ -469,12 +560,14 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 		const diffs = await task.verify(workspace, CHECK_TIMEOUT_MS);
 		const score = scoreRun(proc.stdout);
 		const wrongModel = score.models.some((m) => m !== model);
-		const failure = proc.timedOut ? "timeout"
+		const answer = answerCall(proc.stdout);
+		const failure = answer ? "answer-reached"
+			: proc.timedOut ? "timeout"
 			: wrongModel ? `model-mismatch ${score.models.join(",")}`
 			: score.errors.length ? `provider-error: ${score.errors[0]}`.slice(0, 300)
 			: proc.code !== 0 ? `exit ${proc.code}: ${proc.stderr.trim().split("\n").at(-1) ?? ""}`.slice(0, 300)
 			: diffs.length ? (task.set === "edit" ? "mismatch" : "check") : null;
-		return { set: task.set, task: task.id, arm: arm.name, model, attempt, pass: failure === null, failure, diffs: diffs.slice(0, 5), durationMs: proc.durationMs, ...score };
+		return { set: task.set, task: task.id, arm: arm.name, model, attempt, pass: failure === null, failure, diffs: answer ? [answer] : diffs.slice(0, 5), durationMs: proc.durationMs, ...score };
 	} finally {
 		rmSync(workspace, { recursive: true, force: true });
 	}
@@ -539,7 +632,8 @@ async function main(argv) {
 	const arms = ARMS.filter((arm) => opts.arms.includes(arm.name));
 	const extension = { entry: join(REPO, "index.ts"), commit: execFileSync("git", ["-C", REPO, "rev-parse", "HEAD"], { encoding: "utf8" }).trim(), changes: treeChanges(REPO) };
 	// What a run repeats: a resume that changed any of these would compare different treatments as one arm.
-	const treatment = { host: { version: host.version, cli: host.cli }, extension, snapshot: SNAPSHOT, thinking: opts.thinking, timeout: opts.timeout };
+	const providers = [...new Set(opts.models.flatMap((model) => providerExtensions(model, opts.providerExtensions)))].map(providerSource);
+	const treatment = { host: { version: host.version, cli: host.cli }, extension, providerExtensions: providers, snapshot: SNAPSHOT, thinking: opts.thinking, timeout: opts.timeout };
 	mkdirSync(opts.out, { recursive: true });
 	const resultsPath = join(opts.out, "results.jsonl");
 	const runPath = join(opts.out, "run.json");

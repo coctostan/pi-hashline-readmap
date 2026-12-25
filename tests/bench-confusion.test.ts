@@ -15,6 +15,10 @@ const trace = readFileSync(join(fixtures, "explicit-edit-trace.jsonl"), "utf8");
 // Pi's own under PI_HASHLINE_BUILTIN=edit,write.
 const hashlineEdits = readFileSync(join(fixtures, "edit-failures-hashline.jsonl"), "utf8");
 const piEdits = readFileSync(join(fixtures, "edit-failures-pi.jsonl"), "utf8");
+// Real `pi --mode json` streams (Pi 1.11.0, tests/fixtures/bench/stand-in-provider.ts, 2026-12-25), message_update events
+// dropped and system messages trimmed: one codemode script that reads a.ts, then edits it, refused edits first.
+const codemodeHashlineEdits = readFileSync(join(fixtures, "codemode-edits-hashline.jsonl"), "utf8");
+const codemodePiEdits = readFileSync(join(fixtures, "codemode-edits-pi.jsonl"), "utf8");
 const lines = (entries: unknown[]) => entries.map((entry) => JSON.stringify(entry)).join("\n");
 
 const byId = (text: string) => Object.fromEntries(scoreSession(text).calls.map((call) => [call.id, call]));
@@ -140,6 +144,19 @@ describe("scoreSession", () => {
 			refused("w1", "Could not find the exact text in a.ts."),
 		]);
 		expect(scoreSession(session).calls.map((call) => call.editFailure)).toEqual(["arguments", "anchor", "arguments", "other", "other", "anchor", null]);
+	});
+
+	it("scores the calls a codemode script makes as it scores the model's own", () => {
+		// a wrong hash, absent text, `edits` as a string, then landed
+		const hashline = scoreSession(codemodeHashlineEdits);
+		expect(hashline.calls.map((call) => [call.tool, call.error, call.editFailure])).toEqual([
+			["codemode", false, null], ["read", false, null], ["edit", true, "anchor"], ["edit", true, "text"], ["edit", true, "arguments"], ["edit", false, null],
+		]);
+		expect(hashline.editedFiles).toEqual([{ path: "/private/tmp/hw1/ws/a.ts", readsBefore: 1 }]);
+		// absent text, empty oldText, then landed
+		expect(scoreSession(codemodePiEdits).calls.map((call) => [call.tool, call.error, call.editFailure])).toEqual([
+			["codemode", false, null], ["read", false, null], ["edit", true, "text"], ["edit", true, "arguments"], ["edit", false, null],
+		]);
 	});
 
 	it("counts, per edited file, the reads of that file before its first edit", () => {
