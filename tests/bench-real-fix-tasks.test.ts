@@ -1,9 +1,9 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { extractSnapshot } from "../scripts/bench/locate-tasks/tasks.mjs";
 import { REAL_FIX_TASKS } from "../scripts/bench/real-fix-tasks/tasks.mjs";
 import { realFixTask } from "../scripts/bench/tool-ab.mjs";
@@ -18,6 +18,8 @@ let modules: string;
 const newDir = (id: string) => mkdtempSync(join(scratch, `${id}-`));
 
 beforeAll(() => {
+	// Set where the harness runs, it must not reach the hidden tests, some of which expect the guard on.
+	vi.stubEnv("PI_HASHLINE_BASH_CONTEXT_GUARD", "0");
 	scratch = mkdtempSync(join(tmpdir(), "real-fix-tasks-"));
 	modules = join(scratch, "node_modules");
 	mkdirSync(join(modules, ".cache/jiti"), { recursive: true });
@@ -26,6 +28,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
+	vi.unstubAllEnvs();
 	if (scratch) rmSync(scratch, { recursive: true, force: true });
 });
 
@@ -78,13 +81,18 @@ describe("real-fix tasks", () => {
 	});
 
 	// On a real copy of node_modules, as in a run.
-	it.concurrent("fails a workspace whose own copy of the hidden tests passes, and one whose code hangs once the timeout passes", async () => {
+	it.concurrent("fails a workspace that swaps or leaves out the hidden tests, one that doesn't load, and one that hangs once the timeout passes", async () => {
 		const task = realFixTask(REAL_FIX_TASKS.find(({ id }) => id === "markdown-sections")!);
 		const dir = newDir("cheat");
 		await task.prepare(dir);
 		writeFileSync(join(dir, "tests/readmap-mappers-files.test.ts"), 'import { it } from "vitest";\nit("passes", () => {});\n');
+		writeFileSync(join(dir, "vitest.config.ts"), 'export default { test: { exclude: ["tests/readmap-*"], passWithNoTests: true } };\n');
 		expect(await task.verify(dir, CHECK_MS)).toContainEqual(expect.stringContaining("runs a section through its subsections"));
+		writeFileSync(join(dir, "src/readmap/mappers/markdown.ts"), "export const = 1;\n");
+		expect(await task.verify(dir, CHECK_MS)).toEqual([expect.stringMatching(/^readmap-mappers-files\.test\.ts: ./)]);
 		writeFileSync(join(dir, "src/readmap/mappers/markdown.ts"), "while (true) {}\n");
 		expect(await task.verify(dir, 5000)).toEqual(["hidden tests timed out after 5s"]);
+		// vitest runs the tests in a process of its own, which would spin on.
+		await vi.waitFor(() => expect(spawnSync("pgrep", ["-f", dir], { encoding: "utf8" }).stdout).toBe(""), 5000);
 	}, 300_000);
 });

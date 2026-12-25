@@ -181,21 +181,20 @@ export function realFixTask(task, modules = realpathSync(join(REPO, "node_module
 			});
 		},
 		verify: async (dir, timeoutMs) => {
-			extractSnapshot(dir, task.commit, ["tests"]);
+			// The config too, so an edit to it can't leave a test out.
+			extractSnapshot(dir, task.commit, ["tests", "vitest.config.ts"]);
 			const report = join(dir, "node_modules/.hidden-tests.json");
 			rmSync(report, { force: true });
-			// The variables of a harness run by vitest or Pi, or against another host, are not the workspace's.
-			const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(VITEST|PI_)/.test(name)));
+			// A PI_* set where the harness runs, such as PI_HASHLINE_BASH_CONTEXT_GUARD, would change what the tests see.
+			const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("PI_")));
 			const check = await runCheck(["node_modules/vitest/vitest.mjs", "run", ...task.tests, "--reporter=json", `--outputFile=${report}`], timeoutMs, { cwd: dir, env });
 			if (!check) return [`hidden tests timed out after ${timeoutMs / 1000}s`];
 			if (!existsSync(report)) return [checkExited("hidden tests", check)];
 			const { testResults: files } = JSON.parse(readFileSync(report, "utf8"));
-			const failures = files.flatMap((file) => {
-				const failed = file.assertionResults.filter((test) => test.status === "failed").map((test) => test.fullName);
-				return failed.length || file.status === "passed" ? failed : [`${basename(file.name)}: ${file.message}`.slice(0, 300)];
-			});
-			const unrun = task.tests.filter((test) => !files.some((file) => file.name.endsWith(test))).map((test) => `${test} did not run`);
-			return failures.length || unrun.length || check.code === 0 ? [...failures, ...unrun] : [checkExited("hidden tests", check)];
+			const failures = files.flatMap((file) => file.assertionResults.filter((test) => test.status === "failed").map((test) => test.fullName));
+			// A file that doesn't load has no results, only its error.
+			const unloaded = files.filter((file) => file.message).map((file) => `${basename(file.name)}: ${file.message}`.slice(0, 300));
+			return check.code === 0 ? [] : failures.length || unloaded.length ? [...failures, ...unloaded] : [checkExited("hidden tests", check)];
 		},
 	};
 }
