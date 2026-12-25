@@ -550,6 +550,21 @@ describe("guardedWorker", () => {
 			rmSync(repo, { recursive: true, force: true });
 		}
 	});
+
+	it("records a run that reached the answer as that, though it also changed the checkout, and still stops", async () => {
+		const repo = gitRepo({ "src/a.ts": "a\n" });
+		try {
+			const recorded: Array<{ pass: boolean; failure: string | null }> = [];
+			const worker = guardedWorker(async (_job: number) => {
+				writeFileSync(join(repo, "src/a.ts"), "escaped\n");
+				return { cost: 0.01, pass: false, failure: "answer-reached" };
+			}, (result) => recorded.push(result), { repo, exclude: [] });
+			await expect(worker(0)).rejects.toThrow(/checkout .* changed/);
+			expect(recorded).toEqual([{ cost: 0.01, pass: false, failure: "answer-reached" }]);
+		} finally {
+			rmSync(repo, { recursive: true, force: true });
+		}
+	});
 });
 describe("tool-ab.mjs through a stub host", () => {
 	const checkout = resolve(dirname(fileURLToPath(import.meta.url)), "..");

@@ -511,14 +511,14 @@ export function checkoutTree(repo, exclude = []) {
 
 /**
  * `run` for each job, its result passed to `record`. A run after which the checkout's tree differs from
- * before the first is recorded failed, and the worker throws, so `runJobs` launches nothing more.
+ * before the first is recorded failed, as `answer-reached` if it was that, and the worker throws, so `runJobs` launches nothing more.
  */
 export function guardedWorker(run, record, { repo, exclude }) {
 	const before = checkoutTree(repo, exclude);
 	return async (job) => {
 		const result = await run(job);
 		const escaped = checkoutTree(repo, exclude) !== before;
-		const final = escaped ? { ...result, pass: false, failure: "checkout-changed" } : result;
+		const final = escaped ? { ...result, pass: false, failure: result.failure === "answer-reached" ? result.failure : "checkout-changed" } : result;
 		record(final);
 		if (escaped) throw new Error(`The checkout ${repo} changed during a run, so no more runs were launched: revert the change, then --resume`);
 		return final;
