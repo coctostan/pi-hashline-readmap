@@ -29,7 +29,7 @@ caffeinate -i node scripts/bench/tool-ab.mjs \
 - Length, three runs at once: about 10 hours (5 to 15 by the same range). A `real-fix` run took 160 s on average, and its slot about 27 s more to copy packages and run the hidden tests; a `changing-file` run took 9 s.
 - The longest run took 398 s, so November's 300 s limit would have cut off 3 runs. The full run needs `--timeout 900`, mains power and an open lid: the battery fell from 69% to 33% in under an hour, and four runs of a rerun were lost when the Mac slept.
 
-Two tasks stand for 16, so the range is the figure to plan by. The same cell run twice differed too, by up to a third: Opus with `bash-only` on `hint-pipeline-heads` cost $0.50, then $0.66 below.
+Two tasks stand for 16, so the range is the figure to plan by. The same cell run twice differed too, by up to a third on Opus (`bash-only` on `hint-pipeline-heads`, $0.50, then $0.66 below) and by more than half on Haiku.
 
 ## What the traces show
 
