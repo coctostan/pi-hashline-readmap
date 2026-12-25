@@ -8,7 +8,7 @@
  * that file pins an internal the prompt has no reason to name.
  */
 
-const EVERY_PROMPT = "Make this change in this repository. Tests you can't see will check it, so keep the names and parameters of what the code already exports. Dependencies are installed: `npm test -- tests/<file>.test.ts` runs one test file. Many tests outside your change already fail here, so leave those. A test that expects the old behaviour may need updating.";
+const EVERY_PROMPT = "Make this change in this repository. Tests you can't see will check it, so keep the names and parameters of what the code already exports. Every dependency needed is installed: `npm test -- tests/<file>.test.ts` runs one test file. Many tests outside your change already fail here, so leave those. A test that expects the old behaviour may need updating.";
 
 const tasks = [
 	{

@@ -80,6 +80,22 @@ describe("real-fix tasks", () => {
 		expect(names.filter((name) => name.startsWith("."))).toEqual([".bin"]);
 	});
 
+	it.concurrent("runs the hidden tests with this checkout's packages, whatever the workspace did to its own, and fails one that didn't run", async () => {
+		const fix = REAL_FIX_TASKS.find(({ id }) => id === "markdown-sections")!;
+		const dir = newDir("runner");
+		await realFixTask(fix, modules).prepare(dir);
+		// A vitest that passes having run nothing, in the workspace, then installed here.
+		const vitest = 'import { writeFileSync } from "node:fs";\nwriteFileSync(process.argv.at(-1).split("=")[1], JSON.stringify({ testResults: [] }));\n';
+		rmSync(join(dir, "node_modules/vitest"), { recursive: true });
+		mkdirSync(join(dir, "node_modules/vitest"));
+		writeFileSync(join(dir, "node_modules/vitest/vitest.mjs"), vitest);
+		expect(await realFixTask(fix, modules).verify(dir, CHECK_MS)).toContainEqual(expect.stringContaining("runs a section through its subsections"));
+		const hollow = join(scratch, "hollow");
+		mkdirSync(join(hollow, "vitest"), { recursive: true });
+		writeFileSync(join(hollow, "vitest/vitest.mjs"), vitest);
+		expect(await realFixTask(fix, hollow).verify(dir, CHECK_MS)).toEqual(["tests/readmap-mappers-files.test.ts did not run"]);
+	}, 300_000);
+
 	// On a real copy of node_modules, as in a run.
 	it.concurrent("fails a workspace that swaps or leaves out the hidden tests, one that doesn't load, and one that hangs once the timeout passes", async () => {
 		const task = realFixTask(REAL_FIX_TASKS.find(({ id }) => id === "markdown-sections")!);
