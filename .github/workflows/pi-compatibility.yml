@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # tests/bench-locate-tasks.test.ts extracts a pinned commit with git archive.
+          # tests/bench-locate-tasks.test.ts and tests/bench-real-fix-tasks.test.ts extract past commits with git archive.
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:

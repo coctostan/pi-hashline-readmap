@@ -1,19 +1,23 @@
 import type { EventSummary } from "./lib.mjs";
 import type { LocateTask } from "./locate-tasks/tasks.mjs";
+import type { RealFixTask } from "./real-fix-tasks/tasks.mjs";
 
 /** `builtins`: Pi's own extensions to load; `tools`: `--tools` entries added to the defaults; `env`: set over the harness's, PI_HASHLINE_BUILTIN emptied unless named. */
 export interface Arm { name: string; extension: boolean; builtins: string[]; exclude: string[]; tools: string[]; env: Record<string, string> }
 export const ARMS: Arm[];
 
+export type TaskSet = "locate" | "real-fix" | "edit";
 export interface AbTask {
-  set: "locate" | "edit";
+  set: TaskSet;
   id: string;
   prompt: string;
-  prepare(dir: string): void;
+  prepare(dir: string): void | Promise<void>;
   /** The task's failures for a workspace; empty means it passes. */
   verify(dir: string, timeoutMs: number): Promise<string[]>;
 }
 export function locateTask(task: LocateTask): AbTask;
+/** `modules`: the node_modules to copy into the workspace, by default this checkout's. */
+export function realFixTask(task: RealFixTask, modules?: string): AbTask;
 /** A hash of a checkout's uncommitted changes under `paths`, by default what an extension arm loads or scores with; null when none. */
 export function treeChanges(repo: string, paths?: string[]): string | null;
 /** The selected host, run from outside `repo`: one inside is replaced by its version installed under `cacheDir`. */
@@ -61,7 +65,7 @@ export function scoreRun(stdout: string): RunScore;
 export function answerCall(stdout: string, paths?: { repo: string; home: string }): string | null;
 
 export interface RunResult extends RunScore {
-  set: "locate" | "edit";
+  set: TaskSet;
   task: string;
   arm: string;
   model: string;
@@ -73,7 +77,7 @@ export interface RunResult extends RunScore {
 }
 export interface Metric { mean: number | null; spread: number | null }
 export interface SummaryRow {
-  set: "locate" | "edit";
+  set: TaskSet;
   model: string;
   arm: string;
   runs: number;

@@ -1,0 +1,90 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { extractSnapshot } from "../scripts/bench/locate-tasks/tasks.mjs";
+import { REAL_FIX_TASKS } from "../scripts/bench/real-fix-tasks/tasks.mjs";
+import { realFixTask } from "../scripts/bench/tool-ab.mjs";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const git = (...args: string[]) => execFileSync("git", ["-C", REPO, ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+const CHECK_MS = 120_000;
+
+let scratch: string;
+/** This checkout's packages, linked rather than copied: a copy of all of them takes seconds a workspace. */
+let modules: string;
+const newDir = (id: string) => mkdtempSync(join(scratch, `${id}-`));
+
+beforeAll(() => {
+	scratch = mkdtempSync(join(tmpdir(), "real-fix-tasks-"));
+	modules = join(scratch, "node_modules");
+	mkdirSync(join(modules, ".cache/jiti"), { recursive: true });
+	const installed = join(REPO, "node_modules");
+	for (const name of readdirSync(installed)) if (name !== ".cache") symlinkSync(join(installed, name), join(modules, name));
+});
+
+afterAll(() => {
+	if (scratch) rmSync(scratch, { recursive: true, force: true });
+});
+
+describe("real-fix tasks", () => {
+	it("are 16 different fixes", () => {
+		expect(REAL_FIX_TASKS).toHaveLength(16);
+		expect(new Set(REAL_FIX_TASKS.map((task) => task.id)).size).toBe(16);
+		expect(new Set(REAL_FIX_TASKS.map((task) => task.commit)).size).toBe(16);
+	});
+
+	const cases = REAL_FIX_TASKS.map((task) => [task.id, task] as const);
+
+	it.each(cases)("%s names in its prompt each new name its hidden tests share with the fix", (_id, { commit, tests, prompt }) => {
+		const words = (text: string) => new Set(text.match(/[A-Za-z_]\w{2,}/g));
+		const added = (...paths: string[]) => git("diff", "-U0", `${commit}^`, commit, "--", ...paths).split("\n").filter((line) => /^\+(?!\+\+ )/.test(line)).map((line) => line.slice(1));
+		const known = words(git("grep", "-h", "-e", "", `${commit}^`, "--", "src", "index.ts"));
+		const fix = words(added("src", "index.ts").map((line) => line.replace(/^\s*\/?\*.*|\/\/.*/, "")).join("\n"));
+		const shared = [...words(added(...tests).join("\n"))].filter((word) => fix.has(word) && !known.has(word));
+		const named = words(prompt);
+		expect(shared.filter((word) => !named.has(word))).toEqual([]);
+	});
+
+	it.concurrent.each(cases)("%s hides its tests, which fail on the starting tree and pass with the fix", async (id, fix) => {
+		const { commit, tests } = fix;
+		const task = realFixTask(fix, modules);
+		const dir = newDir(id);
+		try {
+			await task.prepare(dir);
+			expect(execFileSync("git", ["status", "--porcelain"], { cwd: dir, encoding: "utf8" })).toBe("");
+			expect(existsSync(join(dir, "space"))).toBe(false);
+			for (const test of tests) {
+				const path = join(dir, test);
+				if (existsSync(path)) expect(readFileSync(path, "utf8")).not.toBe(git("show", `${commit}:${test}`));
+			}
+
+			expect(await task.verify(dir, CHECK_MS)).not.toEqual([]);
+			extractSnapshot(dir, commit, git("diff", "--name-only", `${commit}^`, commit, "--", ".", ":!tests", ":!space").trim().split("\n"));
+			expect(await task.verify(dir, CHECK_MS)).toEqual([]);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 300_000);
+
+	it.concurrent("copies the packages a run needs, but no build cache, which holds this checkout's compiled source", async () => {
+		const dir = newDir("modules");
+		await realFixTask(REAL_FIX_TASKS[0], modules).prepare(dir);
+		const names = readdirSync(join(dir, "node_modules"));
+		expect(names).toEqual(expect.arrayContaining([".bin", "vitest", "typescript"]));
+		expect(names.filter((name) => name.startsWith("."))).toEqual([".bin"]);
+	});
+
+	// On a real copy of node_modules, as in a run.
+	it.concurrent("fails a workspace whose own copy of the hidden tests passes, and one whose code hangs once the timeout passes", async () => {
+		const task = realFixTask(REAL_FIX_TASKS.find(({ id }) => id === "markdown-sections")!);
+		const dir = newDir("cheat");
+		await task.prepare(dir);
+		writeFileSync(join(dir, "tests/readmap-mappers-files.test.ts"), 'import { it } from "vitest";\nit("passes", () => {});\n');
+		expect(await task.verify(dir, CHECK_MS)).toContainEqual(expect.stringContaining("runs a section through its subsections"));
+		writeFileSync(join(dir, "src/readmap/mappers/markdown.ts"), "while (true) {}\n");
+		expect(await task.verify(dir, 5000)).toEqual(["hidden tests timed out after 5s"]);
+	}, 300_000);
+});

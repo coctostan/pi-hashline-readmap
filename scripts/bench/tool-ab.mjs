@@ -30,9 +30,11 @@
  * names either, a codemode script's calls among them, fails as `answer-reached`.
  *
  * Tasks: the locate-first tasks (scripts/bench/locate-tasks), each on the pinned snapshot
- * committed into a fresh git repo and scored by its checker in a child process, and an Explicit
- * Edit control (scripts/bench/explicit-edit.mjs), scored byte-exact. Each task and model runs every
- * arm back to back, the arm order rotating; every first repeat runs before any second.
+ * committed into a fresh git repo and scored by its checker in a child process; past fixes of this
+ * repo (scripts/bench/real-fix-tasks), each on the tree before the fix, scored by the fix's own
+ * tests, which arrive once the model is done; and an Explicit Edit control
+ * (scripts/bench/explicit-edit.mjs), scored byte-exact. Each task and model runs every arm back to
+ * back, the arm order rotating; every first repeat runs before any second.
  *
  * A run is launched only while the spent cost plus, for it and each run in flight, the most any
  * run has cost stays within --max-cost; until one run finishes, one runs alone.
@@ -45,10 +47,10 @@
  *   --models LIST        Comma-separated Pi models (required)
  *   --max-cost USD       Spending cap for the whole run, resumed runs included (required)
  *   --arms LIST          Comma-separated arms (default: all)
- *   --tasks IDS          Comma-separated task ids from either set, or the names `locate` (every
- *                        locate task) and `edit-sample` (one Explicit Edit task per family, as
- *                        explicit-edit.mjs --sample 1 picks) (default: every locate task and the
- *                        Explicit Edit control tasks)
+ *   --tasks IDS          Comma-separated task ids from any set, or the names `locate` (every locate
+ *                        task), `real-fix` (every past fix) and `edit-sample` (one Explicit Edit
+ *                        task per family, as explicit-edit.mjs --sample 1 picks) (default: every
+ *                        locate task and the Explicit Edit control tasks)
  *   --repeat N           Runs of every (task, model, arm) (default: 2)
  *   --concurrency N      Parallel Pi processes (default: 2)
  *   --timeout S          Seconds per run (default: 300)
@@ -67,7 +69,8 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cp } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,6 +80,7 @@ import { escapeRegExp, scoreSession } from "./confusion.mjs";
 import { ensureBenchCheckout, loadTasks, providerExtensions, selectTasks as sampleEditTasks, verifyTree, writeTree } from "./explicit-edit.mjs";
 import { runPi, summarizeEvents } from "./lib.mjs";
 import { extractSnapshot, SNAPSHOT, TASKS } from "./locate-tasks/tasks.mjs";
+import { REAL_FIX_TASKS } from "./real-fix-tasks/tasks.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const CHECK_SCRIPT = join(REPO, "scripts/bench/locate-tasks/check.mjs");
@@ -105,28 +109,38 @@ const DEFAULT_EDIT_TASKS = ["unique-1000-plain", "multi-file-1-unicode", "replac
 
 // ─── Tasks ──────────────────────────────────────────────────────────────────
 
-/** Run a locate task's checker in a child process, since it imports model-written code that may hang. */
-function checkInChild(id, root, timeoutMs) {
+/** Run a check with this Node, in a process group of its own, since it runs model-written code that may hang; null when the timeout killed it. */
+function runCheck(args, timeoutMs, options = {}) {
 	return new Promise((done) => {
-		const child = spawn(process.execPath, [CHECK_SCRIPT, id, root], { stdio: ["ignore", "pipe", "pipe"] });
+		const child = spawn(process.execPath, args, { ...options, detached: true, stdio: ["ignore", "pipe", "pipe"] });
 		let stdout = "";
 		let stderr = "";
+		let timedOut = false;
 		child.stdout.on("data", (d) => (stdout += d));
 		child.stderr.on("data", (d) => (stderr += d));
 		const timer = setTimeout(() => {
-			child.kill("SIGKILL");
-			done([`check timed out after ${timeoutMs / 1000}s`]);
+			timedOut = true;
+			try { process.kill(-child.pid, "SIGKILL"); } catch {}
 		}, timeoutMs);
 		child.on("close", (code) => {
 			clearTimeout(timer);
-			let failures;
-			try { failures = JSON.parse(stdout); } catch {}
-			done(code === 0 && Array.isArray(failures) ? failures : [`check exited ${code}: ${stderr.trim().split("\n").at(-1) ?? ""}`.slice(0, 300)]);
+			done(timedOut ? null : { code, stdout, stderr });
 		});
 	});
 }
 
-/** A locate task on the snapshot, committed into a fresh repo so git works as in a real checkout. */
+const checkExited = (what, { code, stderr }) => `${what} exited ${code}: ${stderr.trim().split("\n").at(-1) ?? ""}`.slice(0, 300);
+
+/** Commit a workspace into a fresh repo, so git works as in a real checkout. */
+function commitWorkspace(dir, message) {
+	// No auto-maintenance: commit would detach a repack that writes into the workspace while runOne removes it (ENOTEMPTY).
+	const git = (...args) => execFileSync("git", ["-c", "user.name=bench", "-c", "user.email=bench@localhost", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", ...args], { cwd: dir, stdio: "ignore" });
+	git("init", "--quiet");
+	git("add", "-A");
+	git("commit", "--quiet", "--no-verify", "-m", message);
+}
+
+/** A locate task on the snapshot, checked in a child process. */
 export function locateTask(task) {
 	return {
 		set: "locate",
@@ -134,13 +148,55 @@ export function locateTask(task) {
 		prompt: task.prompt,
 		prepare: (dir) => {
 			extractSnapshot(dir);
-			// No auto-maintenance: commit would detach a repack that writes into the workspace while runOne removes it (ENOTEMPTY).
-			const git = (...args) => execFileSync("git", ["-c", "user.name=bench", "-c", "user.email=bench@localhost", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", ...args], { cwd: dir, stdio: "ignore" });
-			git("init", "--quiet");
-			git("add", "-A");
-			git("commit", "--quiet", "--no-verify", "-m", `snapshot ${SNAPSHOT}`);
+			commitWorkspace(dir, `snapshot ${SNAPSHOT}`);
 		},
-		verify: (dir, timeoutMs) => checkInChild(task.id, dir, timeoutMs),
+		verify: async (dir, timeoutMs) => {
+			const check = await runCheck([CHECK_SCRIPT, task.id, dir], timeoutMs);
+			if (!check) return [`check timed out after ${timeoutMs / 1000}s`];
+			let failures;
+			try { failures = JSON.parse(check.stdout); } catch {}
+			return check.code === 0 && Array.isArray(failures) ? failures : [checkExited("check", check)];
+		},
+	};
+}
+
+/**
+ * A past fix: the tree before it, less `space/`, where its plan sits, and with today's node_modules, so a model can
+ * run tests. The fix's tests replace the workspace's only once the model is done.
+ */
+export function realFixTask(task, modules = realpathSync(join(REPO, "node_modules"))) {
+	return {
+		set: "real-fix",
+		id: task.id,
+		prompt: task.prompt,
+		prepare: async (dir) => {
+			extractSnapshot(dir, `${task.commit}^`, [".", ":!space"]);
+			commitWorkspace(dir, "snapshot");
+			await cp(modules, join(dir, "node_modules"), {
+				recursive: true,
+				verbatimSymlinks: true,
+				mode: constants.COPYFILE_FICLONE,
+				// The build caches there hold this checkout's compiled source, so the fix too.
+				filter: (path) => !/^\.(?!bin(?:$|[\\/]))/.test(relative(modules, path)),
+			});
+		},
+		verify: async (dir, timeoutMs) => {
+			extractSnapshot(dir, task.commit, ["tests"]);
+			const report = join(dir, "node_modules/.hidden-tests.json");
+			rmSync(report, { force: true });
+			// The variables of a harness run by vitest or Pi, or against another host, are not the workspace's.
+			const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(VITEST|PI_)/.test(name)));
+			const check = await runCheck(["node_modules/vitest/vitest.mjs", "run", ...task.tests, "--reporter=json", `--outputFile=${report}`], timeoutMs, { cwd: dir, env });
+			if (!check) return [`hidden tests timed out after ${timeoutMs / 1000}s`];
+			if (!existsSync(report)) return [checkExited("hidden tests", check)];
+			const { testResults: files } = JSON.parse(readFileSync(report, "utf8"));
+			const failures = files.flatMap((file) => {
+				const failed = file.assertionResults.filter((test) => test.status === "failed").map((test) => test.fullName);
+				return failed.length || file.status === "passed" ? failed : [`${basename(file.name)}: ${file.message}`.slice(0, 300)];
+			});
+			const unrun = task.tests.filter((test) => !files.some((file) => file.name.endsWith(test))).map((test) => `${test} did not run`);
+			return failures.length || unrun.length || check.code === 0 ? [...failures, ...unrun] : [checkExited("hidden tests", check)];
+		},
 	};
 }
 
@@ -157,14 +213,15 @@ function editTask(task) {
 
 async function selectTasks(opts) {
 	const locate = TASKS.map(locateTask);
+	const own = [...locate, ...REAL_FIX_TASKS.map((task) => realFixTask(task))];
 	const wanted = opts.tasks ?? [...locate.map((task) => task.id), ...DEFAULT_EDIT_TASKS];
-	const needsEdit = wanted.some((id) => id !== "locate" && !locate.some((task) => task.id === id));
+	const needsEdit = wanted.some((id) => !own.some((task) => task.id === id || task.set === id));
 	const benchCommit = needsEdit ? ensureBenchCheckout(opts.benchDir) : null;
 	const editTasks = needsEdit ? await loadTasks(opts.benchDir) : [];
-	const byId = new Map([...locate, ...editTasks.map(editTask)].map((task) => [task.id, task]));
-	// Names --tasks takes for a set: every locate task, or one Explicit Edit task per family as explicit-edit.mjs's --sample 1 picks.
-	const sets = new Map([["locate", locate.map((task) => task.id)], ["edit-sample", sampleEditTasks(editTasks, { sample: 1 }).map((task) => task.id)]]);
-	const tasks = wanted.flatMap((id) => sets.get(id) ?? [id]).map((id) => {
+	const byId = new Map([...own, ...editTasks.map(editTask)].map((task) => [task.id, task]));
+	// Names --tasks takes for a set: every task of an own set, or one Explicit Edit task per family as explicit-edit.mjs's --sample 1 picks.
+	const sets = new Map([...Map.groupBy(own, (task) => task.set), ["edit-sample", sampleEditTasks(editTasks, { sample: 1 })]]);
+	const tasks = wanted.flatMap((id) => sets.get(id)?.map((task) => task.id) ?? [id]).map((id) => {
 		const task = byId.get(id);
 		if (!task) throw new Error(`Unknown task id: ${id}`);
 		return task;
@@ -277,7 +334,7 @@ export function answerCall(stdout, { repo, home } = { repo: REPO, home: homedir(
 	return null;
 }
 
-const SETS = ["locate", "edit"];
+const SETS = ["locate", "real-fix", "edit"];
 /** Each metric of one run; null leaves the run out of that metric. */
 const METRICS = {
 	pass: (run) => Number(run.pass),
@@ -540,7 +597,7 @@ export function guardedWorker(run, record, { repo, exclude }) {
 async function runOne({ task, arm, model, attempt }, opts, host) {
 	const workspace = mkdtempSync(join(tmpdir(), "tool-ab-"));
 	try {
-		task.prepare(workspace);
+		await task.prepare(workspace);
 		const proc = await runPi({
 			cwd: workspace,
 			prompt: task.prompt,

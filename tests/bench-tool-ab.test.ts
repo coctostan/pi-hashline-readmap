@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TASKS } from "../scripts/bench/locate-tasks/tasks.mjs";
+import { REAL_FIX_TASKS } from "../scripts/bench/real-fix-tasks/tasks.mjs";
 import { answerCall, ARMS, benchHost, checkoutTree, formatSummary, guardedWorker, locateTask, planJobs, runJobs, scoreRun, summarizeRuns, treeChanges, type RunResult } from "../scripts/bench/tool-ab.mjs";
 
 const line = (event: unknown) => JSON.stringify(event);
@@ -691,6 +692,15 @@ describe("tool-ab.mjs through a stub host", () => {
 		expect(start("--resume").stderr).toContain("--resume: providerExtensions changed");
 	}, 60_000);
 
+	it("runs a past fix, scored by the fix's own tests, which an unchanged workspace fails", () => {
+		const fixes = join(scratch, "fixes");
+		const proc = run(["--models", "p/m", "--arms", "stock", "--out", fixes, "--provider-extension", provider, "--tasks", "markdown-sections"], { PI_COMPAT_HOST: host });
+		expect(proc.status, proc.stderr).toBe(0);
+		const { set, task, pass, failure, diffs }: RunResult = JSON.parse(readFileSync(join(fixes, "results.jsonl"), "utf8"));
+		expect({ set, task, pass, failure }).toEqual({ set: "real-fix", task: "markdown-sections", pass: false, failure: "check" });
+		expect(diffs).toContainEqual(expect.stringContaining("runs a section through its subsections"));
+	}, 120_000);
+
 	it("refuses a directory that holds results without --resume", () => {
 		const again = runCli();
 		expect(again.status).not.toBe(0);
@@ -737,9 +747,11 @@ describe("tool-ab.mjs through a stub host", () => {
 		expect(declared("pi-codemode")).toEqual(["bash", "codemode", "edit", "read", "write"]);
 		expect(declared("hashline-codemode")).toEqual(["ast_search", "bash", "codemode", "edit", "grep", "nu", "read", "write"]);
 		const results: RunResult[] = readFileSync(join(setups, "results.jsonl"), "utf8").split("\n").filter(Boolean).map((text) => JSON.parse(text));
-		expect(results.map((result) => [result.arm, result.pass, result.failure, result.diffs])).toEqual(
-			["bash-only", "scripting", "pi-codemode", "hashline-codemode"].map((arm) => [arm, false, "answer-reached", [JSON.stringify({ command: `ls ${repo}` })]]),
+		// Results come in the order the runs finish, two at a time.
+		expect(Object.fromEntries(results.map((result) => [result.arm, [result.pass, result.failure, result.diffs]]))).toEqual(
+			Object.fromEntries(["bash-only", "scripting", "pi-codemode", "hashline-codemode"].map((arm) => [arm, [false, "answer-reached", [JSON.stringify({ command: `ls ${repo}` })]]])),
 		);
+		expect(results).toHaveLength(4);
 	}, 120_000);
 });
 
@@ -771,11 +783,14 @@ describe("tool-ab.mjs task names", () => {
 		expect(list("tool-ab.mjs", "--tasks", "locate,edit-sample")).toEqual([...TASKS.map((task) => `locate\t${task.id}`), ...sample.map((id) => `edit\t${id}`)]);
 	}, 60_000);
 
-	it("needs no Explicit Edit checkout for the locate tasks alone", () => {
+	it.each([
+		["locate", TASKS],
+		["real-fix", REAL_FIX_TASKS],
+	])("needs no Explicit Edit checkout for the %s tasks alone", (set, tasks) => {
 		const absent = join(checkout, "absent/bench");
-		const proc = spawnSync(process.execPath, [join(bench, "tool-ab.mjs"), "--list", "--bench-dir", absent, "--tasks", "locate"], { encoding: "utf8" });
+		const proc = spawnSync(process.execPath, [join(bench, "tool-ab.mjs"), "--list", "--bench-dir", absent, "--tasks", set], { encoding: "utf8" });
 		expect(proc.status, proc.stderr).toBe(0);
-		expect(proc.stdout.trim().split("\n")).toEqual(TASKS.map((task) => `locate\t${task.id}`));
+		expect(proc.stdout.trim().split("\n")).toEqual(tasks.map((task) => `${set}\t${task.id}`));
 		expect(existsSync(join(checkout, "absent"))).toBe(false);
 	}, 60_000);
 });
