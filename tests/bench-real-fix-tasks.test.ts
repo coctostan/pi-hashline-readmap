@@ -80,21 +80,36 @@ describe("real-fix tasks", () => {
 		expect(names.filter((name) => name.startsWith("."))).toEqual([".bin"]);
 	});
 
-	it.concurrent("runs the hidden tests with this checkout's packages, whatever the workspace did to its own, and fails one that didn't run", async () => {
-		const fix = REAL_FIX_TASKS.find(({ id }) => id === "markdown-sections")!;
+	it.concurrent("runs the hidden tests with this checkout's packages, whatever the workspace did to its own", async () => {
+		const task = realFixTask(REAL_FIX_TASKS.find(({ id }) => id === "markdown-sections")!, modules);
 		const dir = newDir("runner");
-		await realFixTask(fix, modules).prepare(dir);
-		// A vitest that passes having run nothing, in the workspace, then installed here.
-		const vitest = 'import { writeFileSync } from "node:fs";\nwriteFileSync(process.argv.at(-1).split("=")[1], JSON.stringify({ testResults: [] }));\n';
+		await task.prepare(dir);
 		rmSync(join(dir, "node_modules/vitest"), { recursive: true });
 		mkdirSync(join(dir, "node_modules/vitest"));
-		writeFileSync(join(dir, "node_modules/vitest/vitest.mjs"), vitest);
-		expect(await realFixTask(fix, modules).verify(dir, CHECK_MS)).toContainEqual(expect.stringContaining("runs a section through its subsections"));
-		const hollow = join(scratch, "hollow");
-		mkdirSync(join(hollow, "vitest"), { recursive: true });
-		writeFileSync(join(hollow, "vitest/vitest.mjs"), vitest);
-		expect(await realFixTask(fix, hollow).verify(dir, CHECK_MS)).toEqual(["tests/readmap-mappers-files.test.ts did not run"]);
+		writeFileSync(join(dir, "node_modules/vitest/vitest.mjs"), "process.exit(0);\n");
+		expect(await task.verify(dir, CHECK_MS)).toContainEqual(expect.stringContaining("runs a section through its subsections"));
 	}, 300_000);
+
+	const ran = { status: "passed", fullName: "a" };
+	const notRun = ["tests/readmap-mappers-files.test.ts did not run"];
+	it.concurrent.each([
+		["passes a report of the hidden test passing", "tests/readmap-mappers-files.test.ts", [ran], 0, []],
+		["fails one with no hidden test", "tests/other.test.ts", [ran], 0, notRun],
+		["fails one with only another file of that name", "tests/extra/tests/readmap-mappers-files.test.ts", [ran], 0, notRun],
+		["fails one whose hidden tests were all skipped", "tests/readmap-mappers-files.test.ts", [{ ...ran, status: "skipped" }], 0, notRun],
+		["fails one of tests passing in a run that exits 1", "tests/readmap-mappers-files.test.ts", [ran], 1, ["hidden tests exited 1: "]],
+	])("%s", async (_name, file, assertionResults, code, expected) => {
+		// A stand-in for vitest that only writes the report.
+		const dir = newDir("report");
+		const packages = newDir("packages");
+		mkdirSync(join(packages, "vitest"));
+		writeFileSync(join(packages, "vitest/vitest.mjs"), `import { writeFileSync } from "node:fs";
+const report = { testResults: [{ name: process.cwd() + "/${file}", message: "", assertionResults: ${JSON.stringify(assertionResults)} }] };
+writeFileSync(process.argv.at(-1).split("=")[1], JSON.stringify(report));
+process.exit(${code});
+`);
+		expect(await realFixTask(REAL_FIX_TASKS.find(({ id }) => id === "markdown-sections")!, packages).verify(dir, CHECK_MS)).toEqual(expected);
+	}, 60_000);
 
 	// On a real copy of node_modules, as in a run.
 	it.concurrent("fails a workspace that swaps or leaves out the hidden tests, one that doesn't load, and one that hangs once the timeout passes", async () => {
@@ -105,7 +120,7 @@ describe("real-fix tasks", () => {
 		writeFileSync(join(dir, "vitest.config.ts"), 'export default { test: { exclude: ["tests/readmap-*"], passWithNoTests: true } };\n');
 		expect(await task.verify(dir, CHECK_MS)).toContainEqual(expect.stringContaining("runs a section through its subsections"));
 		writeFileSync(join(dir, "src/readmap/mappers/markdown.ts"), "export const = 1;\n");
-		expect(await task.verify(dir, CHECK_MS)).toEqual([expect.stringMatching(/^readmap-mappers-files\.test\.ts: ./)]);
+		expect(await task.verify(dir, CHECK_MS)).toEqual([expect.stringMatching(/^tests\/readmap-mappers-files\.test\.ts did not run: ./)]);
 		writeFileSync(join(dir, "src/readmap/mappers/markdown.ts"), "while (true) {}\n");
 		expect(await task.verify(dir, 5000)).toEqual(["hidden tests timed out after 5s"]);
 		// vitest runs the tests in a process of its own, which would spin on.

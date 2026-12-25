@@ -193,12 +193,16 @@ export function realFixTask(task, modules = realpathSync(join(REPO, "node_module
 			if (!check) return [`hidden tests timed out after ${timeoutMs / 1000}s`];
 			if (!existsSync(report)) return [checkExited("hidden tests", check)];
 			const { testResults: files } = JSON.parse(readFileSync(report, "utf8"));
-			const failures = files.flatMap((file) => file.assertionResults.filter((test) => test.status === "failed").map((test) => test.fullName));
-			// A file that doesn't load has no results, only its error.
-			const unloaded = files.filter((file) => file.message).map((file) => `${basename(file.name)}: ${file.message}`.slice(0, 300));
-			const unrun = task.tests.filter((test) => !files.some((file) => file.name.endsWith(`/${test}`))).map((test) => `${test} did not run`);
-			const problems = [...failures, ...unloaded, ...unrun];
-			return problems.length || check.code === 0 ? problems : [checkExited("hidden tests", check)];
+			const root = realpathSync(dir);
+			const problems = task.tests.flatMap((test) => {
+				const file = files.find((candidate) => relative(root, candidate.name) === test);
+				const results = file?.assertionResults.filter(({ status }) => status === "passed" || status === "failed") ?? [];
+				// A file that doesn't load has no results, only its error.
+				if (!results.length) return [`${test} did not run${file?.message ? `: ${file.message}` : ""}`.slice(0, 300)];
+				return results.filter(({ status }) => status === "failed").map(({ fullName }) => fullName);
+			});
+			if (problems.length) return problems;
+			return check.code === 0 ? [] : [checkExited("hidden tests", check)];
 		},
 	};
 }
