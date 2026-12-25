@@ -128,7 +128,7 @@ it("refreshes cached collapsed diff hints after a binding change at the same wid
 });
 
 it("renders expanded diffs without initializing the host theme", () => {
-  // A fresh process avoids this file's initTheme() and the global keyHint fixture.
+  // A fresh process avoids this file's initTheme() and the global keyHint fixture. On a busy CI runner it takes up to 10 s to start.
   const script = `
     import assert from "node:assert/strict";
     import { DiffPreviewComponent } from "./src/tui-diff-component.ts";
@@ -152,5 +152,5 @@ it("renders expanded diffs without initializing the host theme", () => {
   `;
   execFileSync(process.execPath, [
     "--loader", "./tests/helpers/typescript-loader.mjs", "--input-type=module", "-e", script,
-  ], { cwd: fileURLToPath(new URL("../", import.meta.url)), timeout: 10000, stdio: "pipe" });
-});
+  ], { cwd: fileURLToPath(new URL("../", import.meta.url)), timeout: 60_000, stdio: "pipe" });
+}, 60_000);
