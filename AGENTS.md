@@ -13,7 +13,7 @@ neighbors:
 git: { merge: agent, push: free, main-direct: process-only }
 
 ## Hard rules
-- Name an arc or slice by its title each time you mention it, in a reply, a file, a PR or a commit message: a slice as `slice <n> (<Title>)`, an arc as `<slug> (<Title>)`. One cited in passing, as a source or a precedent, is a mention too. In an arc file, `blocked-by` and `From slice` numbers stay bare.
+- Name an arc or slice by its title at its first mention in a reply, a Markdown file, a PR body or a commit message: a slice as `slice <n> (<Title>)`, an arc as `<slug> (<Title>)`. One cited in passing, as a source or a precedent, is a mention too. Each later mention in the same text is bare, `slice <n>` or `<slug>`. In an arc file, `blocked-by` and `From slice` numbers stay bare.
 - Shrink a tool result only when the full result stays recoverable: accuracy outranks token savings.
 
 ## Prove
