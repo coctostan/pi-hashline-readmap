@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -438,6 +438,12 @@ describe("treeChanges", () => {
 			expect(added).not.toBe(edited);
 			writeFileSync(join(repo, "src/b.ts"), "export const b = 2;\n");
 			expect(treeChanges(repo)).not.toBe(added);
+			// git status names a new folder, not the files in it
+			mkdirSync(join(repo, "src/plugins"));
+			writeFileSync(join(repo, "src/plugins/on.ts"), "export {};\n");
+			const plugged = treeChanges(repo);
+			renameSync(join(repo, "src/plugins/on.ts"), join(repo, "src/plugins/off.ts"));
+			expect(treeChanges(repo)).not.toBe(plugged);
 		} finally {
 			rmSync(repo, { recursive: true, force: true });
 		}
@@ -670,6 +676,19 @@ describe("tool-ab.mjs through a stub host", () => {
 		const changed = start("--resume");
 		expect(changed.status).not.toBe(0);
 		expect(changed.stderr).toContain("--resume: providerExtensions changed");
+	}, 60_000);
+
+	it("runs an untracked provider given as a folder, and sees its files change, its node_modules aside", () => {
+		const folder = join(scratch, "provider-folder");
+		mkdirSync(join(folder, "node_modules"), { recursive: true });
+		writeFileSync(join(folder, "index.ts"), "export default () => {};\n");
+		const start = (...extra: string[]) => run(["--models", "p/m", "--arms", "stock", "--out", join(scratch, "folder-out"), "--provider-extension", folder, ...extra], { PI_COMPAT_HOST: host });
+		const first = start();
+		expect(first.status, first.stderr).toBe(0);
+		writeFileSync(join(folder, "node_modules/cache.js"), "1\n");
+		expect(start("--resume").status).toBe(0);
+		writeFileSync(join(folder, "index.ts"), "export default () => { /* changed */ };\n");
+		expect(start("--resume").stderr).toContain("--resume: providerExtensions changed");
 	}, 60_000);
 
 	it("refuses a directory that holds results without --resume", () => {

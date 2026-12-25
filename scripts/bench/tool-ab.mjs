@@ -67,7 +67,7 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -430,14 +430,15 @@ export function treeChanges(repo, paths = TREATMENT_PATHS) {
 	const git = (...args) => execFileSync("git", ["-C", repo, ...args, "--", ...paths], { encoding: "utf8" });
 	const untracked = git("ls-files", "-z", "--others", "--exclude-standard").split("\0").filter(Boolean);
 	const contents = untracked.length ? execFileSync("git", ["-C", repo, "hash-object", "--", ...untracked], { encoding: "utf8" }) : "";
-	const changes = git("status", "--porcelain") + git("diff", "HEAD", "--binary") + contents;
+	// The untracked names too: status gives a new folder's name, not its files'.
+	const changes = git("status", "--porcelain") + git("diff", "HEAD", "--binary") + untracked.join("\0") + contents;
 	return changes ? shortHash(changes) : null;
 }
 
 /**
  * A provider extension as run.json names it: its commit and a hash of its folder's uncommitted changes, or, when git
- * doesn't track it, a null commit and a hash of the file.
- * shortcut: an untracked provider's imports go unseen; hash its folder if one that has any is used.
+ * doesn't track it, a null commit and a hash of the file, or of a folder's files outside node_modules.
+ * shortcut: what an untracked file imports goes unseen; pass its folder if one that imports any is used.
  */
 function providerSource(path) {
 	const dir = dirname(path);
@@ -445,7 +446,10 @@ function providerSource(path) {
 	try {
 		git("ls-files", "--error-unmatch", "--", basename(path));
 	} catch {
-		return { path, commit: null, changes: shortHash(readFileSync(path)) };
+		const files = statSync(path).isDirectory()
+			? readdirSync(path, { recursive: true }).filter((name) => !name.split(sep).includes("node_modules")).sort().map((name) => join(path, name)).filter((file) => statSync(file).isFile())
+			: [path];
+		return { path, commit: null, changes: shortHash(files.map((file) => `${file} ${shortHash(readFileSync(file))}`).join("\n")) };
 	}
 	return { path, commit: git("rev-parse", "HEAD"), changes: treeChanges(dir, ["."]) };
 }
