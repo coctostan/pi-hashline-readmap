@@ -1,0 +1,139 @@
+{
+  "version": 2,
+  "defaults": {
+    "workers": 1,
+    "retry": {
+      "attempts": 3,
+      "backoffMs": 1000
+    },
+    "deadLetter": null
+  },
+  "queues": [
+    {
+      "name": "email",
+      "workers": 4,
+      "retry": {
+        "attempts": 3,
+        "backoffMs": 500
+      },
+      "deadLetter": null
+    },
+    {
+      "name": "sms",
+      "workers": 2,
+      "retry": {
+        "attempts": 3,
+        "backoffMs": 500
+      },
+      "deadLetter": null
+    },
+    {
+      "name": "push",
+      "workers": 8,
+      "retry": {
+        "attempts": 2,
+        "backoffMs": 250
+      },
+      "deadLetter": null
+    },
+    {
+      "name": "webhooks",
+      "workers": 6,
+      "retry": {
+        "attempts": 3,
+        "backoffMs": 1000
+      },
+      "deadLetter": "webhooks-failed"
+    },
+    {
+      "name": "invoices",
+      "workers": 2,
+      "retry": {
+        "attempts": 5,
+        "backoffMs": 2000
+      },
+      "deadLetter": null
+    },
+    {
+      "name": "receipts",
+      "workers": 2,
+      "retry": {
+        "attempts": 3,
+        "backoffMs": 2000
+      },
+      "deadLetter": null
+    },
+    {
+      "name": "thumbnails",
+      "workers": 4,
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "deadLetter": null
+    },
+    {
+      "name": "transcodes",
+      "workers": 1,
+      "retry": {
+        "attempts": 2,
+        "backoffMs": 5000
+      },
+      "deadLetter": null
+    },
+    {
+      "name": "search-index",
+      "workers": 3,
+      "retry": {
+        "attempts": 3,
+        "backoffMs": 1000
+      },
+      "deadLetter": null
+    },
+    {
+      "name": "analytics",
+      "workers": 8,
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "deadLetter": null
+    },
+    {
+      "name": "exports",
+      "workers": 1,
+      "retry": {
+        "attempts": 2,
+        "backoffMs": 3000
+      },
+      "deadLetter": null
+    },
+    {
+      "name": "imports",
+      "workers": 1,
+      "retry": {
+        "attempts": 2,
+        "backoffMs": 3000
+      },
+      "deadLetter": null
+    },
+    {
+      "name": "cleanup",
+      "workers": 1,
+      "retry": {
+        "attempts": 1,
+        "backoffMs": 0
+      },
+      "deadLetter": null
+    },
+    {
+      "name": "audit-log",
+      "workers": 2,
+      "retry": {
+        "attempts": 5,
+        "backoffMs": 1000
+      },
+      "deadLetter": null
+    }
+  ]
+}
