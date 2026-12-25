@@ -14,11 +14,11 @@ A recorded run of `scripts/bench/tool-ab.mjs` over four setups (bash alone, bash
 - [ ] `--tasks changing-file` selects 4 tasks in which a command the prompt asks for rewrites a file between two edits. The reference solution passes, and a solution that undoes the command's changes fails — verified by `npm test -- tests/bench-changing-file-tasks.test.ts` (ran at shape: `Unknown task id`)
 - [ ] A run whose tool calls name this checkout or its GitHub repository, where the fixes can be read, is recorded failed as `answer-reached`, and `run.json` names the commit of each provider extension — verified by `npm test -- tests/bench-tool-ab.test.ts` (ran at shape: neither is in `tool-ab.mjs`; `providerExtensions` reads `[]` in November's `run.json`)
 - [ ] The pilot is recorded: 2 tasks of each kind × 4 arms × 3 models, once, at most $20 by its `run.json`, and the owner has answered its costs with a go, a change or a stop — verified by that `run.json` and the answer, dated
-- [ ] The full run is recorded: 20 tasks × 4 arms × 3 models × 3 repeats, at most $150 by its `run.json`. A section of `docs/tool-cost.md` gives, per model and arm, the mean and spread of pass rate, cost, tokens, wall time and refused edits, the passes per task, and how large a gap the run can show; it recommends nothing — verified by that `run.json` in `docs/tool-ab-hashline-worth/` and a read of the section, dated (ran at shape: no such directory)
+- [ ] The full run is recorded: 20 tasks × 4 arms × 3 models × 3 repeats, at most $375 by its `run.json`. A section of `docs/tool-cost.md` gives, per model and arm, the mean and spread of pass rate, cost, tokens, wall time and refused edits, the passes per task, and how large a gap the run can show; it recommends nothing — verified by that `run.json` in `docs/tool-ab-hashline-worth/` and a read of the section, dated (ran at shape: no such directory)
 - [ ] The extension itself is unchanged: `git diff --stat 895a3c2e -- src index.ts prompts` prints nothing, and `npm test && npm run typecheck` pass — verified by those commands (ran at shape: nothing; 649 files, 2833 passed, 147 skipped, `typecheck` clean)
 
 ## Now
-Slice 4 (Pilot shows the real cost) is stopped for the owner's answer, on `hashline-worth/04-pilot-shows-the-real-cost` at `2eeb36f0`: the pilot cost $11.35, and the full run would cost about $260, over its $150 cap. Next: `resume` with the answer.
+Slice 4 (Pilot shows the real cost) is answered: the full run goes as shaped, 3 repeats, cap $375. Next: land slice 4 from step 7, on `hashline-worth/04-pilot-shows-the-real-cost` at `2eeb36f0`.
 
 ## Design
 - **Chosen:** extend `tool-ab.mjs`. `ARMS` gains four rows and a `builtins` field, passed as `-e builtin:codemode`. Two task sets sit beside `locate-tasks/`: `real-fix-tasks/`, each task a commit, a prompt and its hidden test files, and `changing-file-tasks/`, each a small tree, its command and a checker. Both give the `prepare` and `verify` a `locate` task gives. The workspace is the commit's parent less `space/`, with `node_modules` cloned in, so a model can run tests; the hidden tests are copied in only after the model stops.
@@ -48,7 +48,6 @@ Slice 4 (Pilot shows the real cost) is stopped for the owner's answer, on `hashl
 5. **Full run is recorded** — delivers the run, `docs/tool-ab-hashline-worth/` and the section in `docs/tool-cost.md` · proof: done-when check 6, the section's tables equal to `summary.md` · blocked-by 4 · status next
 
 ## Not yet specified
-- Whether a task every arm passes on every model in the pilot is swapped for a harder one: the owner's call at the pilot's stop.
 - Whether the gaps hold at `high` thinking, which the owner works at.
 
 ## Out of scope
@@ -59,12 +58,13 @@ Slice 4 (Pilot shows the real cost) is stopped for the owner's answer, on `hashl
 
 ## Decisions
 - Owner, 2026-12-25 (chat): Opus, Sonnet and Haiku; `pi-claude-header` loaded; `low` thinking for each; the decision is the owner's after the run, by no rule set beforehand.
+- Owner, 2026-12-25 (chat), on the pilot's costs: "go for it", the full run as shaped, its cap raised from $150 to $375, and the tasks every arm passed kept.
 - [0005 One tested host](../decisions/0005-one-tested-host.md): the run uses the locked Pi, 1.11.0.
 - [0010 Read, edit and write stay Hashline's](../decisions/0010-read-edit-write-stay-hashline.md), which leaves a later Opus or thinking-on run open. In its run bash kept Hashline's `grep`, `ast_search` and `nu`, so bash alone was never tested.
 - What others found: arXiv 2609.20804 (bash alone was better and cheaper on its strongest Nemotron, much worse on Mistral Medium), 2608.11386, 2607.10569, 2610.04433; excerpts read, none tests Hashline.
 
 ## Stops
-- slice 4 (Pilot shows the real cost) · 2026-12-25 · open
+- slice 4 (Pilot shows the real cost) · 2026-12-25 · answered 2026-12-25: 1
   why: the pilot is done, and puts the full run at about $260 (between $155 and $364) and 10 hours, over the $150 cap of "The full run is recorded"
   needs: the owner's go, change or stop on the full run, and its new cap
   1. Go as shaped, 3 repeats, cap $375 → reword that line's $150 to $375 and slice 5 (Full run is recorded)'s command to match, then land slice 4 from step 7
