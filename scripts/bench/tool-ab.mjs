@@ -256,14 +256,15 @@ const GITHUB_REPO = "coctostan/pi-hashline-readmap";
 
 /**
  * The arguments, cut to the text around the name, of the first tool call that names `repo` or its GitHub
- * repository, where a task's fix can be read, else null. A checkout under `home` is matched by its path from there, so `~/` and `$HOME/` count.
+ * repository, where a task's fix can be read, else null. A checkout under `home` is also named by `~/` and `$HOME/`.
  * shortcut: a relative path into the checkout, or its name built inside a shell command, goes unseen, and a call
  * that only writes the repository's name counts; read the call in `diffs` if a trace looks wrongly judged.
  */
 export function answerCall(stdout, { repo, home } = { repo: REPO, home: homedir() }) {
 	const fromHome = relative(home, repo);
-	const checkout = fromHome.startsWith("..") ? repo : fromHome;
-	const names = new RegExp(`(?<![\\w.-])(${[checkout, GITHUB_REPO].map(escapeRegExp).join("|")})(?![\\w-])`, "i");
+	// The arguments are JSON, so a quote that closes "$HOME" comes escaped.
+	const checkout = fromHome.startsWith("..") ? escapeRegExp(repo) : `(${escapeRegExp(home)}|~|\\$HOME|\\$\\{HOME\\})(\\\\")?/${escapeRegExp(fromHome)}`;
+	const names = new RegExp(`(${checkout}|(?<![\\w.-])${escapeRegExp(GITHUB_REPO)}(\\.git)?)(?![\\w-]|\\.\\w)`, "i");
 	for (const line of stdout.split("\n")) {
 		let event;
 		try { event = JSON.parse(line); } catch { continue; }
@@ -518,7 +519,8 @@ export function guardedWorker(run, record, { repo, exclude }) {
 	return async (job) => {
 		const result = await run(job);
 		const escaped = checkoutTree(repo, exclude) !== before;
-		const final = escaped ? { ...result, pass: false, failure: result.failure === "answer-reached" ? result.failure : "checkout-changed" } : result;
+		const failure = result.failure === "answer-reached" ? result.failure : "checkout-changed";
+		const final = escaped ? { ...result, pass: false, failure } : result;
 		record(final);
 		if (escaped) throw new Error(`The checkout ${repo} changed during a run, so no more runs were launched: revert the change, then --resume`);
 		return final;

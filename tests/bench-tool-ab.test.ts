@@ -204,6 +204,8 @@ describe("answerCall", () => {
 		["the checkout alone", { path: "/Users/me/pi/workspace/pi-hashline-readmap" }],
 		["the checkout under ~", { command: "git -C ~/pi/workspace/pi-hashline-readmap log" }],
 		["the checkout under $HOME", { command: 'ls "$HOME/pi/workspace/pi-hashline-readmap"' }],
+		["the checkout under a quoted home", { command: 'ls "${HOME}"/pi/workspace/pi-hashline-readmap/src' }],
+		["the checkout by a relative path through the root", { path: "../../../../Users/me/pi/workspace/pi-hashline-readmap/src/edit.ts" }],
 		["another letter case, which macOS opens too", { path: "/users/me/Pi/workspace/pi-hashline-readmap/src/edit.ts" }],
 		["the repository's URL", { command: "git clone https://github.com/coctostan/pi-hashline-readmap.git" }],
 		["the repository's name", { command: "gh pr list --repo coctostan/pi-hashline-readmap" }],
@@ -228,10 +230,18 @@ describe("answerCall", () => {
 	it.each([
 		["the workspace's own files", { command: "grep pi-hashline-readmap package.json" }],
 		["a longer name", { command: "ls ~/pi/workspace/pi-hashline-readmap-notes; gh repo view coctostan/pi-hashline-readmap2" }],
+		["a dotted longer name", { command: "ls ~/pi/workspace/pi-hashline-readmap.backup; gh repo view coctostan/pi-hashline-readmap.fork" }],
 		["the bench host", { path: "/Users/me/.cache/pi-hashline-readmap/bench-hosts/1.11.0/node_modules/@earendil-works/pi-coding-agent/README.md" }],
 		["another folder with the path's last part", { command: "ls /tmp/xpi/workspace/pi-hashline-readmap" }],
 	])("passes a call that names %s", (_name, args) => {
 		expect(answerCall(started(args), paths)).toBeNull();
+	});
+
+	it("tells a checkout directly under home from the bench host and the package's name", () => {
+		const underHome = { repo: "/Users/me/pi-hashline-readmap", home: "/Users/me" };
+		expect(answerCall(started({ command: "ls ~/pi-hashline-readmap" }), underHome)).toBe('{"command":"ls ~/pi-hashline-readmap"}');
+		expect(answerCall(started({ path: "/Users/me/.cache/pi-hashline-readmap/bench-hosts/1.11.0/README.md" }), underHome)).toBeNull();
+		expect(answerCall(started({ command: "grep pi-hashline-readmap package.json" }), underHome)).toBeNull();
 	});
 
 	it("passes a path only a result, a prompt or a system message holds", () => {
