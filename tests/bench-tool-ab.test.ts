@@ -627,9 +627,9 @@ describe("tool-ab.mjs through a stub host", () => {
 		script = join(repo, "scripts/bench/tool-ab.mjs");
 		provider = join(gitRepo({ "src/index.ts": "export default () => {};\n", "notes.md": "a\n" }), "src/index.ts");
 		mkdirSync(host);
-		// A host whose Pi CLI records the arguments and the PI_HASHLINE_BUILTIN it was launched with.
+		// A host whose Pi CLI records the arguments, the PI_HASHLINE_BUILTIN and the TMPDIR it was launched with.
 		writeFileSync(join(host, "package.json"), JSON.stringify({ version: "0.0.0-stub", bin: { pi: "cli.mjs" } }));
-		writeFileSync(join(host, "cli.mjs"), "console.log(JSON.stringify({ type: \"stub\", argv: process.argv.slice(2), builtin: process.env.PI_HASHLINE_BUILTIN ?? null }));\n");
+		writeFileSync(join(host, "cli.mjs"), "import { mkdirSync, readdirSync, writeFileSync } from \"node:fs\";\nconst { PI_HASHLINE_BUILTIN: builtin = null, TMPDIR: temp } = process.env;\nconsole.log(JSON.stringify({ type: \"stub\", argv: process.argv.slice(2), builtin, temp, tempFiles: readdirSync(temp) }));\nwriteFileSync(temp + \"/pi-bash-1.log\", temp, { mode: process.env.STUB_LOCKED ? 0 : 0o600 });\nmkdirSync(temp + \"/suite\");\n");
 	});
 
 	afterAll(() => {
@@ -665,6 +665,43 @@ describe("tool-ab.mjs through a stub host", () => {
 		});
 		expect(readRun(out)).toMatchObject({ host: { version: "0.0.0-stub", cli: join(host, "cli.mjs") }, spent: 0, skipped: 0 });
 	}, 120_000);
+
+	it("gives each run an empty TMPDIR of its own, and keeps the files left in it beside the trace", () => {
+		const own = join(scratch, "temp-out");
+		const proc = run(["--models", "p/m", "--arms", "stock,bash-only", "--out", own, "--provider-extension", provider], { PI_COMPAT_HOST: host });
+		expect(proc.status, proc.stderr).toBe(0);
+		const arms = ["stock", "bash-only"];
+		const runs: Array<{ argv: string[]; temp: string; tempFiles: string[] }> = arms.map((arm) => JSON.parse(readFileSync(join(own, "traces/p_m", arm, "ansi-cursor-codes#1.jsonl"), "utf8").split("\n")[0]));
+		expect(new Set([tmpdir(), ...runs.map(({ temp }) => temp)]).size).toBe(3);
+		for (const { argv, temp, tempFiles } of runs) {
+			expect(tempFiles).toEqual([]);
+			expect(existsSync(temp)).toBe(false);
+			const prompt = argv.at(-1)!;
+			const task = TASKS.find(({ id }) => id === "ansi-cursor-codes")!.prompt;
+			expect(prompt.startsWith(task)).toBe(true);
+			expect(prompt.slice(task.length)).toMatch(/\$TMPDIR.*\/tmp/);
+		}
+		// Pi saves an output it cuts there, and the trace names it.
+		for (const [i, arm] of arms.entries()) {
+			const kept = join(own, "traces/p_m", arm, "ansi-cursor-codes#1.files");
+			expect(readdirSync(kept)).toEqual(["pi-bash-1.log"]);
+			expect(readFileSync(join(kept, "pi-bash-1.log"), "utf8")).toBe(runs[i].temp);
+		}
+	}, 60_000);
+
+	it("records a run whose left files can't be kept, and leaves its TMPDIR in place", () => {
+		const locked = join(scratch, "locked-out");
+		const proc = run(["--models", "p/m", "--arms", "stock", "--out", locked, "--provider-extension", provider], { PI_COMPAT_HOST: host, STUB_LOCKED: "1" });
+		expect(proc.status, proc.stderr).toBe(0);
+		expect(readFileSync(join(locked, "results.jsonl"), "utf8").trim().split("\n")).toHaveLength(1);
+		const { temp }: { temp: string } = JSON.parse(readFileSync(join(locked, "traces/p_m/stock/ansi-cursor-codes#1.jsonl"), "utf8").split("\n")[0]);
+		try {
+			expect(proc.stderr).toContain(temp);
+			expect(readdirSync(temp)).toContain("pi-bash-1.log");
+		} finally {
+			rmSync(temp, { recursive: true, force: true });
+		}
+	}, 60_000);
 
 	it("names the commit of each provider extension in run.json, and none for one git doesn't track", () => {
 		const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: dirname(provider), encoding: "utf8" }).trim();

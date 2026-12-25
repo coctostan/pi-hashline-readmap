@@ -150,6 +150,7 @@ Bounds:
 - Edit failures see only `edit` calls: a `write` that replaces a file and an edit through bash are not counted, and Hashline's `replace_symbol` naming a missing symbol counts as `arguments`, since it shares `invalid-edit-variant`. A read counts toward a file when its `path` names it, whatever range it read; an edit call with no result, as at a timeout, counts as neither landed nor refused.
 - A run can cost more than any before it, so the total can pass the cap by that excess per run in flight.
 - A model can still reach this checkout by a path it guesses or finds outside the prompt; the pilot's escape (below) came through the host's docs path, before the host moved out. A run after which the checkout's tree differs (what git tracks or would add, `--out` excluded) is recorded failed as `checkout-changed`, and no run launches after it; runs in flight finish and are compared too. Ignored paths, such as `node_modules` and `tmp`, are not compared.
+- Each run has a `TMPDIR` of its own, and every prompt ends by naming it, since runs side by side that wrote the same `/tmp` names read each other's files (found 2026-12-25; no run recorded below had either). The files a run leaves there, such as the full outputs its trace names, are kept beside the trace. A model may still write to `/tmp`.
 
 ### Live drive, 2026-11-05
 

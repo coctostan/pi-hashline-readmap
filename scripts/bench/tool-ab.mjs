@@ -67,11 +67,12 @@
  *   --list               Print the selected task ids and exit
  *
  * Writes DIR/run.json (options, host, each extension's commit, the total spent), DIR/results.jsonl (one line per run),
- * DIR/traces/<model>/<arm>/<task>#<repeat>.jsonl and DIR/summary.md.
+ * DIR/traces/<model>/<arm>/<task>#<repeat>.jsonl, beside it in <task>#<repeat>.files/ the files the run left in its
+ * TMPDIR, such as the full outputs a trace names, and DIR/summary.md.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cp, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -629,26 +630,42 @@ export function guardedWorker(run, record, { repo, exclude }) {
 	};
 }
 
+/** Ends every prompt: runs side by side that write the same /tmp names read each other's files. */
+const SCRATCH_PROMPT = "Keep any scratch files in `$TMPDIR`, which is yours alone. Other work on this machine shares `/tmp`.";
+
 async function runOne({ task, arm, model, attempt }, opts, host) {
 	const workspace = mkdtempSync(join(tmpdir(), "tool-ab-"));
+	const scratch = mkdtempSync(join(tmpdir(), "tool-ab-tmp-"));
+	let keepScratch = false;
 	try {
 		await task.prepare(workspace);
 		const proc = await runPi({
 			cwd: workspace,
-			prompt: task.prompt,
+			prompt: `${task.prompt}\n\n${SCRATCH_PROMPT}`,
 			model,
 			thinking: opts.thinking,
 			extensions: [...providerExtensions(model, opts.providerExtensions), ...arm.builtins.map((name) => `builtin:${name}`), ...(arm.extension ? [join(REPO, "index.ts")] : [])],
 			excludeTools: arm.exclude,
 			tools: arm.tools,
 			// Empty unless the arm names it, so a PI_HASHLINE_BUILTIN where the harness runs changes no arm.
-			env: { PI_HASHLINE_BUILTIN: "", ...arm.env },
+			env: { PI_HASHLINE_BUILTIN: "", ...arm.env, TMPDIR: scratch },
 			cli: host.cli,
 			timeoutMs: opts.timeout * 1000,
 		});
 		const traceDir = join(opts.out, "traces", model.replace(/[^\w.-]+/g, "_"), arm.name);
 		mkdirSync(traceDir, { recursive: true });
 		writeFileSync(join(traceDir, `${task.id}#${attempt}.jsonl`), proc.stdout + (proc.stderr ? `\n${JSON.stringify({ type: "stderr", text: proc.stderr })}\n` : ""));
+		// Pi saves each output it cuts in TMPDIR and the trace names that file; folders there are test suites' own.
+		const keptDir = join(traceDir, `${task.id}#${attempt}.files`);
+		try {
+			const left = readdirSync(scratch, { withFileTypes: true }).filter((entry) => entry.isFile());
+			if (left.length) mkdirSync(keptDir, { recursive: true });
+			for (const { name } of left) copyFileSync(join(scratch, name), join(keptDir, name));
+		} catch (error) {
+			// The run still counts, and its cost must be recorded.
+			keepScratch = true;
+			console.error(`Files not copied to ${keptDir}, left in ${scratch}: ${error.message}`);
+		}
 		// A check the workspace breaks is a failed run: thrown on, the run's cost would go unrecorded and the batch stop.
 		const diffs = await task.verify(workspace, CHECK_TIMEOUT_MS).catch((error) => [`check threw: ${error.message}`.slice(0, 300)]);
 		const score = scoreRun(proc.stdout);
@@ -663,6 +680,7 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 		return { set: task.set, task: task.id, arm: arm.name, model, attempt, pass: failure === null, failure, diffs: answer ? [answer] : diffs.slice(0, 5), durationMs: proc.durationMs, ...score };
 	} finally {
 		rmSync(workspace, { recursive: true, force: true });
+		if (!keepScratch) rmSync(scratch, { recursive: true, force: true });
 	}
 }
 

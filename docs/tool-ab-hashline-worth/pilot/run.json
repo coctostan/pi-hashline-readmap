@@ -1,0 +1,108 @@
+{
+  "arms": [
+    "bash-only",
+    "scripting",
+    "pi-codemode",
+    "hashline-codemode"
+  ],
+  "repeat": 1,
+  "concurrency": 3,
+  "timeout": 900,
+  "thinking": "low",
+  "providerExtensions": [
+    {
+      "path": "/Users/maxwellnewman/pi/workspace/pi-claude-header/src/index.ts",
+      "commit": "80b98d0cdfb04775df2b25bc51ec44d81a328351",
+      "changes": null
+    }
+  ],
+  "benchDir": "/Users/maxwellnewman/pi/workspace/pi-hashline-readmap/tmp/explicit-edit-benchmark",
+  "models": [
+    "anthropic-cc/claude-opus-5-6",
+    "anthropic-cc/claude-sonnet-5-6",
+    "anthropic-cc/claude-haiku-5-5"
+  ],
+  "tasks": [
+    "hint-pipeline-heads",
+    "digit-only-anchor",
+    "format-regions",
+    "number-errors"
+  ],
+  "maxCost": 20,
+  "out": "/Users/maxwellnewman/pi/workspace/pi-hashline-readmap/tmp/bench-results/hashline-worth-pilot",
+  "host": {
+    "version": "1.11.0",
+    "cli": "/Users/maxwellnewman/.cache/pi-hashline-readmap/bench-hosts/1.11.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
+  },
+  "extension": {
+    "entry": "/Users/maxwellnewman/pi/workspace/pi-hashline-readmap/index.ts",
+    "commit": "73f2a28b37153e4ff9c0d15cf0998eb2fd5a07f7",
+    "changes": null
+  },
+  "snapshot": "06f775188a9d88496fb1bef2d54ba1b77aaf85ef",
+  "benchCommit": null,
+  "armDefinitions": [
+    {
+      "name": "bash-only",
+      "extension": false,
+      "builtins": [],
+      "exclude": [
+        "read",
+        "edit",
+        "write"
+      ],
+      "tools": [],
+      "env": {}
+    },
+    {
+      "name": "scripting",
+      "extension": false,
+      "builtins": [
+        "codemode"
+      ],
+      "exclude": [
+        "read",
+        "edit",
+        "write"
+      ],
+      "tools": [
+        "+codemode"
+      ],
+      "env": {}
+    },
+    {
+      "name": "pi-codemode",
+      "extension": false,
+      "builtins": [
+        "codemode"
+      ],
+      "exclude": [],
+      "tools": [
+        "+codemode"
+      ],
+      "env": {}
+    },
+    {
+      "name": "hashline-codemode",
+      "extension": true,
+      "builtins": [
+        "codemode"
+      ],
+      "exclude": [],
+      "tools": [
+        "+codemode"
+      ],
+      "env": {}
+    }
+  ],
+  "taskIds": [
+    "hint-pipeline-heads",
+    "digit-only-anchor",
+    "format-regions",
+    "number-errors"
+  ],
+  "startedAt": "2026-12-25T19:29:59.469Z",
+  "spent": 11.3525413,
+  "skipped": 0,
+  "finishedAt": "2026-12-25T19:58:08.210Z"
+}
