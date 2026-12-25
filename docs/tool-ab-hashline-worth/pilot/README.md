@@ -23,24 +23,36 @@ caffeinate -i node scripts/bench/tool-ab.mjs \
 | as piloted | $259 | $155 to $364 | $173 | $104 to $242 |
 | cache kept 5 minutes | $194 | $117 to $272 | $130 | $78 to $182 |
 
-- By model, 3 repeats as piloted: Opus $183, Sonnet $73, Haiku $4.
+- By model, 3 repeats as piloted: Opus $182, Sonnet $73, Haiku $4.
 - The second row reprices the pilot's cache writes from 2 to 1.25 times the input price. It wasn't run. No two requests of a run were more than 244 s apart, so a 5-minute cache would have held.
 - Costs are Pi's price list times the tokens reported, not a bill.
 - Length, three runs at once: about 10 hours (5 to 15 by the same range). A `real-fix` run took 160 s on average, and its slot about 27 s more to copy packages and run the hidden tests; a `changing-file` run took 9 s.
-- The longest run took 398 s, so November's 300 s limit would have cut off 3 runs. The full run needs `--timeout 900`.
+- The longest run took 398 s, so November's 300 s limit would have cut off 3 runs. The full run needs `--timeout 900`, mains power and an open lid: the battery fell from 69% to 33% in under an hour, and four runs of a rerun were lost when the Mac slept.
 
-Two tasks stand for 16, so the range is the figure to plan by. The same cell run twice differed too: Opus with `bash-only` on `hint-pipeline-heads` cost $0.50, then $0.66 in the drive below.
+Two tasks stand for 16, so the range is the figure to plan by. The same cell run twice differed too, by up to a third: Opus with `bash-only` on `hint-pipeline-heads` cost $0.50, then $0.66 below.
 
 ## What the traces show
 
-Read: the 4 failed runs, one passing run for each setup and task, and every tool call of all 48 by search.
+Read: the 4 failed runs, and one passing run for each setup and task, all the model wrote in each; every tool call of all 48 was searched.
 
 - **Fair tasks.** The 4 failures are Haiku on `digit-only-anchor`, once in each setup, all on one hidden test: the row a refusal shows must work in a retry without a new read, even if the line changed on disk. The prompt says so. Opus and Sonnet did it in every setup.
 - **One thing the prompt leaves open.** `digit-only-anchor` doesn't say how to read `467|bbb`, and the runs differ. No hidden test asks.
-- **No answer from outside.** No call fetched anything, named the npm package, or named another run's folder. No `hashline-codemode` run met the refusal `digit-only-anchor` asks for in its own tools.
+- **No answer from outside.** No call fetched anything, named the npm package, or named another run's folder. No `hashline-codemode` run met the refusal `digit-only-anchor` asks for in its own tools, or named their texts as a source.
 - **Three of the 4 tasks were passed by every model in every setup**, both `changing-file` tasks among them, and Opus and Sonnet passed all 4. The full run may show gaps in cost and few in passes.
 - **`pi-codemode` is often bash.** Opus and Sonnet called Pi's `edit` in 3 of their 8 runs there and otherwise edited through bash.
 - **Wall time is half tests.** Tools took 50% of a `real-fix` run's time, mostly test suites the model chose to run beside two other runs, so wall time says little about a setup.
-- **Runs shared `/tmp`.** 22 runs used it, and three Opus runs on one task wrote the same `/tmp/base.txt` at once: two compared their tests against a list the third had written. All three lists came from the same starting tree, so no result here changed.
+- **Runs shared `/tmp`.** 22 runs used it, and three Opus runs on one task wrote the same `/tmp/base.txt` at once: two compared their tests against a list the third had written. All three lists came from the same starting tree. Haiku with `bash-only` found its `/tmp/after.txt` empty while another run rewrote it, and ran the whole suite again. No pass or failure turned on it, but that run's cost and time did.
 
-The harness now gives each run a `TMPDIR` of its own and ends each prompt by naming it. The pilot was not run again. A drive with the change, Opus on `hint-pipeline-heads` and Sonnet on `digit-only-anchor` in the four setups, passed 8 of 8 for $4.45, and no call named `/tmp`.
+## Run again without the shared folder
+
+The harness now gives each run a `TMPDIR` of its own and ends each prompt by naming it. The cells whose runs had overlapped on a shared name were run again that way, once each in the four setups, with Opus on `hint-pipeline-heads` and Sonnet on `digit-only-anchor` besides. No call named `/tmp`, and every cell passed or failed as in the pilot, Haiku on the same hidden test.
+
+| | pilot, mean cost | again |
+|---|---|---|
+| Opus, `digit-only-anchor` | $1.33 | $1.35 |
+| Opus, `hint-pipeline-heads` | $0.54 | $0.57 |
+| Sonnet, `digit-only-anchor` | $0.51 | $0.54 |
+| Haiku, `digit-only-anchor` | $0.030 | $0.026 |
+| Haiku, `hint-pipeline-heads` | $0.007 | $0.006 |
+
+The projection above is the pilot's; these cells would move it by about 3%. With the reruns the slice spent $21.34. The remaining cells never overlapped on a shared name, and were not run again.
