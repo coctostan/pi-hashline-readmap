@@ -3,8 +3,9 @@
  * result bytes and the confusion signals, and per task the calls spent before the edited file is found.
  *
  * Both inputs carry the same messages: a session file as `message` entries (plus a compaction's
- * `systemMessage`), an event stream as `message_end` events. System messages declare the active
- * tools; replaying their `toolsAdded`/`toolsRemoved` gives the tool set each call was made under.
+ * `systemMessage`), an event stream as `message_end` events. A codemode script's calls are in no message,
+ * but an event stream also shows them as execution events, so they are scored there and not in a session
+ * file. System messages declare the active tools; replaying their `toolsAdded`/`toolsRemoved` gives the tool set each call was made under.
  */
 import { isAbsolute, relative, resolve } from "node:path";
 import { getBashAntiPatternHint, pipelineHeads } from "../../src/bash-anti-pattern-hints.ts";
@@ -39,7 +40,7 @@ const textOf = (content) => typeof content === "string"
 const argumentKey = (value) => JSON.stringify(value, (_key, inner) => inner && typeof inner === "object" && !Array.isArray(inner)
 	? Object.fromEntries(Object.keys(inner).sort().filter((key) => inner[key] != null).map((key) => [key, inner[key]]))
 	: inner);
-const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // shortcut: reads a session file in file order, not along its /tree branches, so a tool-set change on an abandoned branch
 // carries over; 2 of 2524 corpus files branch and no score changed (2026-11-04), replay along parentId if branching grows.
@@ -52,6 +53,8 @@ function messagesOf(text) {
 		try { entry = JSON.parse(line); } catch { continue; }
 		if (entry.type === "session") cwd ??= entry.cwd ?? null;
 		else if (entry.type === "message" || entry.type === "message_end") messages.push(entry.message);
+		else if (entry.parentToolCallId && entry.type === "tool_execution_start") messages.push({ role: "assistant", content: [{ type: "toolCall", id: entry.toolCallId, name: entry.toolName, arguments: entry.args }] });
+		else if (entry.parentToolCallId && entry.type === "tool_execution_end") messages.push({ role: "toolResult", toolCallId: entry.toolCallId, content: entry.result?.content, details: entry.result?.details, isError: entry.isError });
 		else if (entry.type === "compaction" && entry.systemMessage) messages.push({ ...entry.systemMessage, checkpoint: true });
 	}
 	return { cwd, messages };

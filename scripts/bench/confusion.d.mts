@@ -1,3 +1,4 @@
+export function escapeRegExp(text: string): string;
 export interface ScoredCall {
   id: string;
   tool: string;
@@ -36,5 +37,6 @@ export interface CorpusSummary {
   wrongTool: Record<string, number>;
   tasks: { count: number; callsBeforeTouch: Percentiles | null; touchedBy: Record<string, number> };
 }
+/** Scores a session file or event stream; only the latter shows the calls a codemode script makes. */
 export function scoreSession(text: string): ScoredSession;
 export function summarizeCorpus(scored: ScoredSession[]): CorpusSummary;

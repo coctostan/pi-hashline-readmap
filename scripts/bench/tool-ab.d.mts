@@ -1,8 +1,8 @@
 import type { EventSummary } from "./lib.mjs";
 import type { LocateTask } from "./locate-tasks/tasks.mjs";
 
-/** `tools`: `--tools` entries added to the defaults; `env`: set over the harness's, PI_HASHLINE_BUILTIN emptied unless named. */
-export interface Arm { name: string; extension: boolean; exclude: string[]; tools: string[]; env: Record<string, string> }
+/** `builtins`: Pi's own extensions to load; `tools`: `--tools` entries added to the defaults; `env`: set over the harness's, PI_HASHLINE_BUILTIN emptied unless named. */
+export interface Arm { name: string; extension: boolean; builtins: string[]; exclude: string[]; tools: string[]; env: Record<string, string> }
 export const ARMS: Arm[];
 
 export interface AbTask {
@@ -14,8 +14,8 @@ export interface AbTask {
   verify(dir: string, timeoutMs: number): Promise<string[]>;
 }
 export function locateTask(task: LocateTask): AbTask;
-/** A hash of a checkout's uncommitted changes to what an extension arm loads or scores with; null when none. */
-export function treeChanges(repo: string): string | null;
+/** A hash of a checkout's uncommitted changes under `paths`, by default what an extension arm loads or scores with; null when none. */
+export function treeChanges(repo: string, paths?: string[]): string | null;
 /** The selected host, run from outside `repo`: one inside is replaced by its version installed under `cacheDir`. */
 export function benchHost(
   selected: { host: string; version: string },
@@ -57,6 +57,8 @@ export interface Confusion {
 }
 export interface RunScore extends EventSummary { confusion: Confusion }
 export function scoreRun(stdout: string): RunScore;
+/** The arguments, cut to the text around the name, of the first tool call that names `repo`, by default this checkout, or its GitHub repository; else null. */
+export function answerCall(stdout: string, paths?: { repo: string; home: string }): string | null;
 
 export interface RunResult extends RunScore {
   set: "locate" | "edit";
@@ -78,7 +80,7 @@ export interface SummaryRow {
   repeats: number;
   passed: number;
   totalCost: number;
-  metrics: Record<"pass" | "inputTokens" | "cost" | "toolCalls" | "errors" | "rejected" | "redundant" | "wrongTool" | "callsBeforeTouch" | "edits" | EditFailure | "callsPerLandedEdit" | "readsBeforeEdit", Metric>;
+  metrics: Record<"pass" | "inputTokens" | "outputTokens" | "cost" | "wallTime" | "toolCalls" | "errors" | "rejected" | "redundant" | "wrongTool" | "callsBeforeTouch" | "edits" | EditFailure | "callsPerLandedEdit" | "readsBeforeEdit", Metric>;
 }
 export function summarizeRuns(results: RunResult[]): SummaryRow[];
 export function formatSummary(summary: {
