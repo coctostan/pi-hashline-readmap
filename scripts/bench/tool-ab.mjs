@@ -621,7 +621,8 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 		const traceDir = join(opts.out, "traces", model.replace(/[^\w.-]+/g, "_"), arm.name);
 		mkdirSync(traceDir, { recursive: true });
 		writeFileSync(join(traceDir, `${task.id}#${attempt}.jsonl`), proc.stdout + (proc.stderr ? `\n${JSON.stringify({ type: "stderr", text: proc.stderr })}\n` : ""));
-		const diffs = await task.verify(workspace, CHECK_TIMEOUT_MS);
+		// A check the workspace breaks is a failed run: thrown on, the run's cost would go unrecorded and the batch stop.
+		const diffs = await task.verify(workspace, CHECK_TIMEOUT_MS).catch((error) => [`check threw: ${error.message}`.slice(0, 300)]);
 		const score = scoreRun(proc.stdout);
 		const wrongModel = score.models.some((m) => m !== model);
 		const answer = answerCall(proc.stdout);

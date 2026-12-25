@@ -701,6 +701,26 @@ describe("tool-ab.mjs through a stub host", () => {
 		expect(diffs).toContainEqual(expect.stringContaining("runs a section through its subsections"));
 	}, 120_000);
 
+	it("records a run whose check throws as failed, and goes on", () => {
+		const broken = join(scratch, "broken");
+		const agentDir = join(scratch, "broken-agent");
+		mkdirSync(agentDir);
+		const proc = run(
+			["--models", "stand-in/m", "--arms", "bash-only", "--repeat", "2", "--out", broken, "--provider-extension", join(checkout, "tests/fixtures/bench/stand-in-provider.ts"), "--tasks", "markdown-sections"],
+			{
+				PI_COMPAT_HOST: join(checkout, "node_modules/@earendil-works/pi-coding-agent"),
+				PI_CODING_AGENT_DIR: agentDir,
+				// The fix's own config can't be written over a folder that holds one.
+				STAND_IN_CALLS: JSON.stringify([["bash", { command: "rm vitest.config.ts && mkdir -p vitest.config.ts/full" }]]),
+			},
+		);
+		expect(proc.status, proc.stderr).toBe(0);
+		const results: RunResult[] = readFileSync(join(broken, "results.jsonl"), "utf8").split("\n").filter(Boolean).map((text) => JSON.parse(text));
+		expect(results.map(({ pass, failure, diffs }) => ({ pass, failure, diffs }))).toEqual(
+			Array(2).fill({ pass: false, failure: "check", diffs: [expect.stringMatching(/^check threw: .*tar/)] }),
+		);
+	}, 120_000);
+
 	it("refuses a directory that holds results without --resume", () => {
 		const again = runCli();
 		expect(again.status).not.toBe(0);
