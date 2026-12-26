@@ -144,13 +144,13 @@ Bounds:
 
 - The locate and Explicit Edit workspaces have no `node_modules`, so a model's `npm test` fails in every arm and adds an error; in the live drive below, 7 of 8 runs tried, and one `stock` run's `npx vitest` fetched vitest from the registry.
 - A `real-fix` workspace holds an old tree with today's packages, so 12 to 73 of its tests fail before any change (three trees measured, 2026-12-25); each prompt says many do.
-- The `real-fix` tasks fix this extension, and an extension arm runs it with those fixes in, so its tools already describe and show the behaviour a prompt asks for. Each prompt states that behaviour in full, so no arm learns it only there.
+- The `real-fix` tasks fix this extension, and an extension arm runs it with those fixes in, so its tools already describe and show the behaviour a prompt asks for. Each prompt states that behaviour, so no arm learns it only there; three of them left something open, as § Bash alone, plain Pi and Hashline found.
 - A `changing-file` prompt gives its steps in order and says what the command does to the file, but not to read the file again. The set scores where the file ends, not how: a script that makes both edits and runs the command passes.
 - A timeout is a failed run whatever its cause, a provider stall included.
 - Edit failures see only `edit` calls: a `write` that replaces a file and an edit through bash are not counted, and Hashline's `replace_symbol` naming a missing symbol counts as `arguments`, since it shares `invalid-edit-variant`. A read counts toward a file when its `path` names it, whatever range it read; an edit call with no result, as at a timeout, counts as neither landed nor refused.
 - A run can cost more than any before it, so the total can pass the cap by that excess per run in flight.
 - A model can still reach this checkout by a path it guesses or finds outside the prompt; the pilot's escape (below) came through the host's docs path, before the host moved out. A run after which the checkout's tree differs (what git tracks or would add, `--out` excluded) is recorded failed as `checkout-changed`, and no run launches after it; runs in flight finish and are compared too. Ignored paths, such as `node_modules` and `tmp`, are not compared.
-- Each run has a `TMPDIR` of its own, and every prompt ends by naming it, since runs side by side that wrote the same `/tmp` names read each other's files (found 2026-12-25; no run recorded below had either). The files a run leaves there, such as the full outputs its trace names, are kept beside the trace. A model may still write to `/tmp`.
+- Each run has a `TMPDIR` of its own, and every prompt ends by naming it, since runs side by side that wrote the same `/tmp` names read each other's files (found 2026-12-25; of the runs recorded below, only hashline-worth's had both). The files a run leaves there, such as the full outputs its trace names, are kept beside the trace. A model may still write to `/tmp`.
 
 ### Live drive, 2026-11-05
 
@@ -356,3 +356,121 @@ By task (`table.md`, 2 runs per cell, so these are leads for a later run, not re
 The blind review of 5 traces per arm (`review-notes.md`, 30 traces, seed 7 over both task sets; 28 of 30 arm guesses right): Hashline's anchors went wrong 3 times (an invented `141:??` with Pi's `read` on screen, a mistyped hash, a hash-and-text anchor), each refused and fixed on the next call, and Pi's `edit` twice (an `oldText` equal to its `newText`); bash in place of `read` and `edit` lost a run to perl matching bytes where the model wrote code points (another recovered by an unconditional substitution) and a run that never edited (26 calls, 547k input tokens), and a call to BSD `sed -i`. On the copy task drawn, `copy_lines` copied a 109-line block exactly where Pi's `edit` and a `nu` pipeline retyped it with an added blank line and failed. Whole-file reads of the 1000-test file cost 45k to 126k input tokens, either `read`; searching first held the same task to 16k to 20k.
 
 Bounds: two repeats give each spread from two means, so a gap a little past it is weak evidence; per-task cells are 2 runs. `bash-read-edit` keeps Hashline's `grep`, `ast_search`, `nu` and bash hints, so it measures the three tools' absence, not stock bash. The edit-failure columns and calls before the touch see only `edit` calls: a `bash-read-edit` edit through bash shows only in errors by tool. Wall time includes the 300 s timeouts and three runs sharing the machine and the providers, so it is no latency measure. The Explicit Edit control is scored byte-exact, so a blank line fails a run. The tasks are this repo's and the Explicit Edit sample, the models two, thinking off.
+
+## Bash alone, plain Pi and Hashline, 2026-12-26
+
+The run of hashline-worth (Hashline is tested against bash and plain Pi), for the owner to decide on: bash alone, bash with `codemode`, Pi's own tools and Hashline's, on Claude models with thinking on. It recommends nothing. Its artifacts, every pair's gaps and what the traces show are in [`docs/tool-ab-hashline-worth/`](https://github.com/coctostan/pi-hashline-readmap/blob/main/docs/tool-ab-hashline-worth/README.md):
+
+```sh
+caffeinate -is node scripts/bench/tool-ab.mjs \
+  --models anthropic-cc/claude-opus-5-6,anthropic-cc/claude-sonnet-5-6,anthropic-cc/claude-haiku-5-5 \
+  --arms bash-only,scripting,pi-codemode,hashline-codemode --tasks real-fix,changing-file \
+  --repeat 3 --thinking low --timeout 900 --concurrency 3 --max-cost 375 --out tmp/bench-results/hashline-worth-full
+```
+
+Pi 1.11.0 from the bench-host cache, extension at `4fd06f13` and `pi-claude-header` at `80b98d0c`, neither with uncommitted changes, `low` thinking: 20 tasks (16 `real-fix`, 4 `changing-file`) × 3 models × 4 arms × 3 repeats, 720 runs in 8 hours 8 minutes, $209.51 by its `run.json`, none skipped or redone. 683 passed. The 37 failures are all hidden tests; no run timed out, met a provider error, reached the answer or changed the checkout.
+
+### Results
+
+Mean per run (Δ, the largest less the smallest of the three repeats' means), from `summary.md`:
+
+| set | model | arm | passed | rate | input tokens | output tokens | cost | wall s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| real-fix | opus-5-6 | bash-only | 48/48 | 100.0% Δ0.0 | 237337 Δ54703 | 9328 Δ118 | $0.7231 Δ0.0797 | 155.7 Δ5.0 |
+| real-fix | opus-5-6 | scripting | 48/48 | 100.0% Δ0.0 | 242414 Δ12518 | 9044 Δ523 | $0.7188 Δ0.0158 | 166.3 Δ24.1 |
+| real-fix | opus-5-6 | pi-codemode | 48/48 | 100.0% Δ0.0 | 267306 Δ28629 | 9703 Δ1134 | $0.7430 Δ0.0654 | 177.7 Δ26.3 |
+| real-fix | opus-5-6 | hashline-codemode | 48/48 | 100.0% Δ0.0 | 342860 Δ91296 | 11001 Δ998 | $0.8858 Δ0.0812 | 176.1 Δ54.4 |
+| real-fix | sonnet-5-6 | bash-only | 48/48 | 100.0% Δ0.0 | 237407 Δ14881 | 6463 Δ95 | $0.2982 Δ0.0173 | 97.6 Δ13.5 |
+| real-fix | sonnet-5-6 | scripting | 48/48 | 100.0% Δ0.0 | 239090 Δ8307 | 6473 Δ292 | $0.2806 Δ0.0131 | 105.8 Δ22.7 |
+| real-fix | sonnet-5-6 | pi-codemode | 48/48 | 100.0% Δ0.0 | 211963 Δ12363 | 6146 Δ195 | $0.2678 Δ0.0160 | 93.0 Δ31.2 |
+| real-fix | sonnet-5-6 | hashline-codemode | 47/48 | 97.9% Δ6.3 | 310563 Δ45495 | 7545 Δ787 | $0.3049 Δ0.0159 | 105.4 Δ30.7 |
+| real-fix | haiku-5-5 | bash-only | 42/48 | 87.5% Δ12.5 | 304897 Δ146468 | 10335 Δ2985 | $0.0138 Δ0.0040 | 112.2 Δ38.4 |
+| real-fix | haiku-5-5 | scripting | 38/48 | 79.2% Δ6.3 | 286837 Δ62351 | 9372 Δ1070 | $0.0125 Δ0.0014 | 106.4 Δ14.4 |
+| real-fix | haiku-5-5 | pi-codemode | 35/48 | 72.9% Δ18.8 | 289899 Δ54350 | 9456 Δ1820 | $0.0126 Δ0.0018 | 96.4 Δ21.4 |
+| real-fix | haiku-5-5 | hashline-codemode | 41/48 | 85.4% Δ12.5 | 407285 Δ62476 | 9785 Δ732 | $0.0144 Δ0.0015 | 120.5 Δ25.9 |
+| changing-file | opus-5-6 | bash-only | 12/12 | 100.0% Δ0.0 | 9071 Δ963 | 810 Δ93 | $0.0508 Δ0.0037 | 8.2 Δ0.4 |
+| changing-file | opus-5-6 | scripting | 12/12 | 100.0% Δ0.0 | 11421 Δ296 | 779 Δ48 | $0.0467 Δ0.0021 | 7.8 Δ0.8 |
+| changing-file | opus-5-6 | pi-codemode | 12/12 | 100.0% Δ0.0 | 14900 Δ1414 | 842 Δ49 | $0.0516 Δ0.0048 | 8.4 Δ0.6 |
+| changing-file | opus-5-6 | hashline-codemode | 12/12 | 100.0% Δ0.0 | 33281 Δ5650 | 1428 Δ156 | $0.0875 Δ0.0079 | 13.2 Δ1.1 |
+| changing-file | sonnet-5-6 | bash-only | 12/12 | 100.0% Δ0.0 | 10672 Δ828 | 723 Δ75 | $0.0244 Δ0.0011 | 6.6 Δ0.9 |
+| changing-file | sonnet-5-6 | scripting | 12/12 | 100.0% Δ0.0 | 12182 Δ1015 | 743 Δ28 | $0.0223 Δ0.0015 | 6.6 Δ0.4 |
+| changing-file | sonnet-5-6 | pi-codemode | 12/12 | 100.0% Δ0.0 | 17551 Δ2625 | 711 Δ62 | $0.0221 Δ0.0012 | 6.6 Δ0.5 |
+| changing-file | sonnet-5-6 | hashline-codemode | 12/12 | 100.0% Δ0.0 | 55383 Δ13327 | 1367 Δ169 | $0.0433 Δ0.0052 | 13.8 Δ1.0 |
+| changing-file | haiku-5-5 | bash-only | 12/12 | 100.0% Δ0.0 | 16185 Δ5181 | 1347 Δ233 | $0.0016 Δ0.0002 | 10.2 Δ1.5 |
+| changing-file | haiku-5-5 | scripting | 12/12 | 100.0% Δ0.0 | 19988 Δ4123 | 1373 Δ209 | $0.0017 Δ0.0001 | 10.5 Δ0.9 |
+| changing-file | haiku-5-5 | pi-codemode | 12/12 | 100.0% Δ0.0 | 23262 Δ159 | 1067 Δ102 | $0.0015 Δ0.0000 | 9.7 Δ0.9 |
+| changing-file | haiku-5-5 | hashline-codemode | 12/12 | 100.0% Δ0.0 | 61257 Δ4492 | 1617 Δ32 | $0.0026 Δ0.0000 | 13.9 Δ0.6 |
+
+Calls of the `edit` tool and those refused, by why, mean per run (Δ), from `summary.md`; the other two arms have no `edit` tool:
+
+| set | model | arm | edit calls | anchor | text | arguments | other |
+|---|---|---|---:|---:|---:|---:|---:|
+| real-fix | opus-5-6 | pi-codemode | 1.0 Δ2.1 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 |
+| real-fix | opus-5-6 | hashline-codemode | 6.7 Δ0.1 | 0.00 Δ0.00 | 0.04 Δ0.13 | 0.04 Δ0.06 | 0.00 Δ0.00 |
+| real-fix | sonnet-5-6 | pi-codemode | 0.1 Δ0.4 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 |
+| real-fix | sonnet-5-6 | hashline-codemode | 7.3 Δ1.3 | 0.00 Δ0.00 | 0.02 Δ0.06 | 0.02 Δ0.06 | 0.02 Δ0.06 |
+| real-fix | haiku-5-5 | pi-codemode | 0.8 Δ0.2 | 0.00 Δ0.00 | 0.02 Δ0.06 | 0.00 Δ0.00 | 0.00 Δ0.00 |
+| real-fix | haiku-5-5 | hashline-codemode | 2.7 Δ1.7 | 0.04 Δ0.06 | 0.23 Δ0.25 | 0.17 Δ0.19 | 0.00 Δ0.00 |
+| changing-file | opus-5-6 | pi-codemode | 0.3 Δ0.5 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 |
+| changing-file | opus-5-6 | hashline-codemode | 2.1 Δ0.3 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 |
+| changing-file | sonnet-5-6 | pi-codemode | 1.1 Δ0.3 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 |
+| changing-file | sonnet-5-6 | hashline-codemode | 2.3 Δ0.0 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 |
+| changing-file | haiku-5-5 | pi-codemode | 2.0 Δ0.0 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 |
+| changing-file | haiku-5-5 | hashline-codemode | 2.3 Δ0.0 | 0.08 Δ0.25 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 |
+
+Passes per task, wherever a run failed. Every other task, each `changing-file` one and every Opus one among them, was passed 3 of 3 in every arm:
+
+| model | task | bash-only | scripting | pi-codemode | hashline-codemode |
+|---|---|---:|---:|---:|---:|
+| sonnet-5-6 | find-odd-names | 3/3 | 3/3 | 3/3 | 2/3 |
+| haiku-5-5 | compound-command-routing | 3/3 | 1/3 | 2/3 | 2/3 |
+| haiku-5-5 | digit-only-anchor | 0/3 | 0/3 | 1/3 | 0/3 |
+| haiku-5-5 | drop-markers-count | 1/3 | 1/3 | 0/3 | 3/3 |
+| haiku-5-5 | edit-missing-file | 3/3 | 1/3 | 1/3 | 1/3 |
+| haiku-5-5 | find-odd-names | 3/3 | 3/3 | 1/3 | 3/3 |
+| haiku-5-5 | grep-paths-from-cwd | 3/3 | 3/3 | 2/3 | 3/3 |
+| haiku-5-5 | own-edits-keep-anchors | 2/3 | 2/3 | 1/3 | 2/3 |
+
+### How large a gap the run can show
+
+From `gaps.md`: the first arm less, or over, the second, paired by task (a task's three repeats averaged, since they aren't independent), with a 95% interval over the 16 or 4 tasks. Bold marks an interval that leaves out no gap. Input tokens, output tokens and wall time are there too.
+
+| figure | arms | opus-5-6 | sonnet-5-6 | haiku-5-5 |
+|---|---|---:|---:|---:|
+| `real-fix` passes, points | scripting against bash-only | 0, no task differs | 0, no task differs | -8.3 (-20.5 to +3.8) |
+| `real-fix` passes, points | pi-codemode against bash-only | 0, no task differs | 0, no task differs | **-14.6** (-29.0 to -0.1) |
+| `real-fix` passes, points | hashline-codemode against bash-only | 0, no task differs | -2.1 (-6.5 to +2.4) | -2.1 (-15.8 to +11.6) |
+| `real-fix` passes, points | pi-codemode against scripting | 0, no task differs | 0, no task differs | -6.3 (-19.6 to +7.1) |
+| `real-fix` passes, points | hashline-codemode against scripting | 0, no task differs | -2.1 (-6.5 to +2.4) | +6.3 (-3.4 to +15.9) |
+| `real-fix` passes, points | hashline-codemode against pi-codemode | 0, no task differs | -2.1 (-6.5 to +2.4) | +12.5 (-4.5 to +29.5) |
+| `real-fix` cost, ratio | scripting against bash-only | 1.00 (0.97 to 1.04) | **0.93** (0.87 to 1.00) | 0.87 (0.74 to 1.03) |
+| `real-fix` cost, ratio | pi-codemode against bash-only | 1.02 (0.97 to 1.07) | **0.89** (0.82 to 0.96) | 0.92 (0.82 to 1.04) |
+| `real-fix` cost, ratio | hashline-codemode against bash-only | **1.24** (1.19 to 1.29) | 1.00 (0.91 to 1.10) | 1.09 (0.95 to 1.26) |
+| `real-fix` cost, ratio | pi-codemode against scripting | 1.02 (0.98 to 1.06) | 0.95 (0.90 to 1.01) | 1.06 (0.92 to 1.22) |
+| `real-fix` cost, ratio | hashline-codemode against scripting | **1.23** (1.18 to 1.29) | 1.07 (0.96 to 1.20) | **1.25** (1.08 to 1.45) |
+| `real-fix` cost, ratio | hashline-codemode against pi-codemode | **1.21** (1.14 to 1.29) | **1.13** (1.00 to 1.27) | **1.19** (1.03 to 1.36) |
+| `changing-file` cost, ratio | scripting against bash-only | 0.91 (0.81 to 1.03) | 0.92 (0.80 to 1.04) | 1.00 (0.73 to 1.38) |
+| `changing-file` cost, ratio | pi-codemode against bash-only | 1.01 (0.96 to 1.07) | 0.91 (0.74 to 1.11) | 0.93 (0.74 to 1.16) |
+| `changing-file` cost, ratio | hashline-codemode against bash-only | **1.72** (1.61 to 1.85) | **1.78** (1.27 to 2.50) | **1.56** (1.43 to 1.71) |
+| `changing-file` cost, ratio | pi-codemode against scripting | 1.11 (0.96 to 1.27) | 1.00 (0.90 to 1.10) | 0.93 (0.61 to 1.40) |
+| `changing-file` cost, ratio | hashline-codemode against scripting | **1.89** (1.57 to 2.27) | **1.95** (1.54 to 2.45) | **1.56** (1.21 to 2.00) |
+| `changing-file` cost, ratio | hashline-codemode against pi-codemode | **1.70** (1.54 to 1.88) | **1.96** (1.71 to 2.24) | **1.68** (1.26 to 2.25) |
+
+- **Passes, Opus and Sonnet:** no gap can be seen where nearly every run passed. 48 of 48 still allows a true failure rate of 6% if every run stands alone, or 17% if a task's three runs always agree. Both had passed all 4 of the pilot's tasks in every arm, and those stayed in.
+- **Passes, Haiku:** a gap had to pass 10 to 17 points to show, by pair.
+- **Cost:** on `real-fix` a gap had to pass 4 to 6% on Opus, 6 to 13% on Sonnet and 13 to 18% on Haiku; on the 4 `changing-file` tasks, 6 to 20%, 11 to 40% and 9 to 52%.
+- `gaps.md` has 153 intervals, not corrected for their number: about 8 would leave out no gap by chance if there were none anywhere.
+- **`scripting` is nearly `bash-only` twice.** No model called `codemode` in any of its 180 runs, so all that differs is a first prompt about 720 tokens longer. Their gaps, Haiku's 8 points in passes among them, show how far two like arms can land apart.
+
+### Beside the numbers
+
+From `traces.md` and the traces:
+
+- **Three prompts left something open, and 9 of the 37 failures come from it:** 3 on `find-odd-names` (told to report names "exactly as fd printed it", the runs also stopped turning `\` into `/`, which a test still expects), 2 on `own-edits-keep-anchors` (told a result no longer says `read it again`, they dropped its whole line) and 4 on `compound-command-routing` (Haiku answered that no change had been asked for). They stand as failures, by the rule set before the run. Without those three tasks Sonnet passes all 39 in every arm and Haiku 34, 32, 31 and 34 of 39 in the arms' order above; Haiku's `pi-codemode` is then 7.7 points under `bash-only` (-22.3 to +6.9), so the one pass gap in bold no longer stands out.
+- **`pi-codemode` is mostly bash.** Its runs called `edit` or `write` in 10 of 48 `real-fix` runs on Opus, 2 on Sonnet and 16 on Haiku; nearly all the rest changed files through bash. With Hashline it was 48, 48 and 34. So the arm measures Pi's tools being on offer, more than their use.
+- **`codemode`** was called in 14 of Opus's and Sonnet's 120 runs in `pi-codemode`, and in 78 of their 120 with Hashline. Haiku never called it.
+- **A run's first prompt**, tool declarations included, is about 1,600 tokens in `bash-only`, 2,300 in `scripting`, 3,400 in `pi-codemode` and 7,200 in `hashline-codemode` on `real-fix`.
+- **Wall time** is 52% tools on `real-fix`, mostly test suites run beside two other runs, so it is no latency measure; on `changing-file` it is 2%.
+- The Mac went into a light sleep twice, 89 seconds in all, in the first repeat. The five runs in flight, all on `own-edits-keep-anchors`, went on through it and passed.
+
+Bounds: the `real-fix` tasks are fixes of this extension, in one TypeScript repo, and each is judged by the tests its fix shipped with. An extension arm runs with those fixes in (§ A/B arms). Costs are Pi's price list times the tokens reported, with the prompt cache written for an hour at twice the input price, as the owner's shell sets it. One thinking level, one prompt a run, no long sessions. Haiku costs so little that its ratios are fractions of a cent.
