@@ -6,6 +6,7 @@ The full run of slice 5 (Full run is recorded) of hashline-worth (Hashline is te
 |---|---|
 | `run.json`, `results.jsonl`, `summary.md` | the harness's own output, unedited |
 | `gaps.md` | for each set, model and pair of arms, the gap in passes, cost, tokens and wall time, paired by task, with a 95% interval (`node gaps.mjs .`) |
+| `gaps-14.md` | the same without the two past fixes whose prompts leave something out (`node gaps.mjs . find-odd-names,own-edits-keep-anchors`) |
 | `traces.md` | for each set, model and arm: turns, the first prompt's tokens, the share of wall time in tools, and the runs that called `edit`, `write` or `codemode` (`node traces.mjs <out>`, which needs the traces) |
 | `pilot/` | the 48 runs of slice 4 (Pilot shows the real cost) that priced this one |
 
@@ -31,4 +32,4 @@ The last reply of each was read. 26 used bash alone and had changed files: their
 | `find-odd-names` | 3 | the runs also stopped turning `\` into `/`, which a test expects to stay (**the prompt says "exactly as fd printed it"**) |
 | `grep-paths-from-cwd` | 1 | summary mode doesn't name the file from the working directory, as the prompt asks |
 
-The three in bold left something open, and account for 9 failures. All 9 stand, since the plan, written before the run, redid only runs lost to the provider, a wrong model or a sleeping Mac. No run was redone.
+The three in bold account for 9 failures. Two of the prompts, `own-edits-keep-anchors` and `find-odd-names`, leave out something their tests expect (5 failures); `compound-command-routing`'s states everything (4). All 9 stand, since the plan, written before the run, redid only runs lost to the provider, a wrong model or a sleeping Mac. No run was redone.

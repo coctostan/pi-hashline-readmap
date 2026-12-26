@@ -144,7 +144,7 @@ Bounds:
 
 - The locate and Explicit Edit workspaces have no `node_modules`, so a model's `npm test` fails in every arm and adds an error; in the live drive below, 7 of 8 runs tried, and one `stock` run's `npx vitest` fetched vitest from the registry.
 - A `real-fix` workspace holds an old tree with today's packages, so 12 to 73 of its tests fail before any change (three trees measured, 2026-12-25); each prompt says many do.
-- The `real-fix` tasks fix this extension, and an extension arm runs it with those fixes in, so its tools already describe and show the behaviour a prompt asks for. Each prompt states that behaviour, so no arm learns it only there; three of them left something open, as § Bash alone, plain Pi and Hashline found.
+- The `real-fix` tasks fix this extension, and an extension arm runs it with those fixes in, so its tools already describe and show the behaviour a prompt asks for. Each prompt states that behaviour, so no arm learns it only there; two of them leave out something their tests expect, as § Bash alone, plain Pi and Hashline says.
 - A `changing-file` prompt gives its steps in order and says what the command does to the file, but not to read the file again. The set scores where the file ends, not how: a script that makes both edits and runs the command passes.
 - A timeout is a failed run whatever its cause, a provider stall included.
 - Edit failures see only `edit` calls: a `write` that replaces a file and an edit through bash are not counted, and Hashline's `replace_symbol` naming a missing symbol counts as `arguments`, since it shares `invalid-edit-variant`. A read counts toward a file when its `path` names it, whatever range it read; an edit call with no result, as at a timeout, counts as neither landed nor refused.
@@ -462,11 +462,40 @@ From `gaps.md`: the first arm less, or over, the second, paired by task (a task'
 - `gaps.md` has 153 intervals, not corrected for their number: about 8 would leave out no gap by chance if there were none anywhere.
 - **`scripting` is nearly `bash-only` twice.** No model called `codemode` in any of its 180 runs, so all that differs is a first prompt about 720 tokens longer. Their gaps, Haiku's 8 points in passes among them, show how far two like arms can land apart.
 
+#### Without the two prompts that leave something out
+
+Two of the 16 `real-fix` prompts don't state everything their tests expect. `find-odd-names` asks for names "exactly as fd printed it", and doesn't say that `\` is still read as `/`. `own-edits-keep-anchors` says a result no longer tells the model to `read it again`, and doesn't say that the rest of that line stays. Only the code and older tests in each run's workspace showed either. The other 14 were read against their tests on 2026-12-26 and state all they expect. On those 14, passes out of 42:
+
+| model | bash-only | scripting | pi-codemode | hashline-codemode |
+|---|---:|---:|---:|---:|
+| opus-5-6 | 42/42 | 42/42 | 42/42 | 42/42 |
+| sonnet-5-6 | 42/42 | 42/42 | 42/42 | 42/42 |
+| haiku-5-5 | 37/42 | 33/42 | 33/42 | 36/42 |
+
+The gaps on the 14, from `gaps-14.md`, as above:
+
+| figure | arms | opus-5-6 | sonnet-5-6 | haiku-5-5 |
+|---|---|---:|---:|---:|
+| passes, points | scripting against bash-only | 0, no task differs | 0, no task differs | -9.5 (-23.5 to +4.5) |
+| passes, points | pi-codemode against bash-only | 0, no task differs | 0, no task differs | -9.5 (-23.5 to +4.5) |
+| passes, points | hashline-codemode against bash-only | 0, no task differs | 0, no task differs | -2.4 (-18.3 to +13.6) |
+| passes, points | pi-codemode against scripting | 0, no task differs | 0, no task differs | 0.0 (-10.7 to +10.7) |
+| passes, points | hashline-codemode against scripting | 0, no task differs | 0, no task differs | +7.1 (-4.0 to +18.3) |
+| passes, points | hashline-codemode against pi-codemode | 0, no task differs | 0, no task differs | +7.1 (-10.0 to +24.3) |
+| cost, ratio | scripting against bash-only | 1.00 (0.97 to 1.03) | **0.92** (0.86 to 0.99) | 0.84 (0.70 to 1.00) |
+| cost, ratio | pi-codemode against bash-only | 1.01 (0.96 to 1.06) | **0.88** (0.80 to 0.97) | **0.89** (0.78 to 1.00) |
+| cost, ratio | hashline-codemode against bash-only | **1.23** (1.18 to 1.29) | 0.96 (0.88 to 1.04) | 1.09 (0.93 to 1.28) |
+| cost, ratio | pi-codemode against scripting | 1.01 (0.97 to 1.05) | 0.95 (0.89 to 1.02) | 1.06 (0.90 to 1.25) |
+| cost, ratio | hashline-codemode against scripting | **1.24** (1.17 to 1.30) | 1.04 (0.92 to 1.17) | **1.31** (1.12 to 1.53) |
+| cost, ratio | hashline-codemode against pi-codemode | **1.23** (1.14 to 1.32) | 1.09 (0.96 to 1.23) | **1.24** (1.07 to 1.43) |
+
+Two figures in bold on all 16 aren't on the 14: Haiku's `pi-codemode` against `bash-only` in passes, and Sonnet's `hashline-codemode` against `pi-codemode` in cost. One is bold on the 14 alone, Haiku's `pi-codemode` against `bash-only` in cost.
+
 ### Beside the numbers
 
 From `traces.md` and the traces:
 
-- **Three prompts left something open, and 9 of the 37 failures come from it:** 3 on `find-odd-names` (told to report names "exactly as fd printed it", the runs also stopped turning `\` into `/`, which a test still expects), 2 on `own-edits-keep-anchors` (told a result no longer says `read it again`, they dropped its whole line) and 4 on `compound-command-routing` (Haiku answered that no change had been asked for). They stand as failures, by the rule set before the run. Without those three tasks Sonnet passes all 39 in every arm and Haiku 34, 32, 31 and 34 of 39 in the arms' order above; Haiku's `pi-codemode` is then 7.7 points under `bash-only` (-22.3 to +6.9), so the one pass gap in bold no longer stands out.
+- **5 of the 37 failures come from the two prompts above:** 3 on `find-odd-names`, whose runs also stopped turning `\` into `/`, and 2 on `own-edits-keep-anchors`, whose runs dropped the whole line. 4 more, on `compound-command-routing`, are Haiku answering that no change had been asked for; its prompt states everything, but opens on today's behaviour. All 9 stand as failures, by the rule set before the run.
 - **`pi-codemode` is mostly bash.** It changed the workspace's own files through bash, by its commands read in the traces, in 42 of 48 `real-fix` runs on Opus, 46 on Sonnet and 38 on Haiku, and in 10, 7 and 0 of 12 `changing-file` runs, scratch files and the script a prompt names left out. In 38, 46 and 31 of the `real-fix` runs bash was the only way: `edit` or `write` was called in 10, 2 and 16. In `hashline-codemode` those were called in 48, 48 and 34. So the arm measures Pi's tools being on offer, more than their use.
 - **`codemode`** was called in 14 of Opus's and Sonnet's 120 runs in `pi-codemode`, and in 78 of their 120 with Hashline. Haiku never called it.
 - **A run's first prompt**, tool declarations included, is about 1,600 tokens in `bash-only`, 2,300 in `scripting`, 3,400 in `pi-codemode` and 7,200 in `hashline-codemode` on `real-fix`.
