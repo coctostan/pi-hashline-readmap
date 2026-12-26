@@ -2,13 +2,13 @@
 // tasks alone could put them. Per set and model, a task's value in an arm is the mean of its repeats, since repeats of
 // one task aren't independent; the interval is a 95% paired t over the tasks. Passes as a difference in points, the rest
 // as a ratio, from the mean of the tasks' log ratios, so a cheap task weighs as much as a dear one.
-// Usage: node gaps.mjs <out dir>
+// Usage: node gaps.mjs <out dir> [<task>,<task>…], the tasks to leave out
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ARMS = ["bash-only", "scripting", "pi-codemode", "hashline-codemode"];
-/** The 97.5% point of Student's t, by degrees of freedom: 16 tasks, or 4. */
-const T = { 15: 2.1314, 3: 3.1824 };
+/** The 97.5% point of Student's t, by degrees of freedom: 16 tasks, 14 or 4. */
+const T = { 15: 2.1314, 13: 2.1604, 3: 3.1824 };
 const RATIOS = {
 	cost: (run) => run.cost,
 	"input tokens": (run) => run.inputTokens,
@@ -16,9 +16,11 @@ const RATIOS = {
 	"wall time": (run) => run.durationMs,
 };
 
-const runs = readFileSync(join(process.argv[2], "results.jsonl"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+const [out, leftOut = ""] = process.argv.slice(2);
+const excluded = leftOut.split(",");
+const runs = readFileSync(join(out, "results.jsonl"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((run) => !excluded.includes(run.task));
 const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
-const signed = (value) => `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
+const signed = (value) => `${value > 0 ? "+" : ""}${value.toFixed(1).replace(/^-0\.0$/, "0.0")}`;
 
 /** The mean of the tasks' gaps and half its interval's width. */
 function interval(gaps) {
