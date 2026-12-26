@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- An install from git, `pi install git:github.com/coctostan/pi-hashline-readmap`, loads the extension. Since the bundle came in (#232), such an install never built `dist/index.js`, and Pi loaded nothing without saying so. `esbuild` is now a regular dependency, about 10 MB, and an install whose build fails now fails too (#376, reported by @llehouerou; #393, by @BalderSKY).
+
 ## [0.34.1] - 2026-12-23
 
 ### Fixed
