@@ -18,7 +18,7 @@ A recorded run of `scripts/bench/tool-ab.mjs` over four setups (bash alone, bash
 - [ ] The extension itself is unchanged: `git diff --stat 895a3c2e -- src index.ts prompts` prints nothing, and `npm test && npm run typecheck` pass — verified by those commands (ran at shape: nothing; 649 files, 2833 passed, 147 skipped, `typecheck` clean)
 
 ## Now
-`close` stopped before the retro, on done-when check 2: two of the 16 prompts leave out something their tests expect. Every other check passed on 2026-12-26. Next: the owner's answer under Stops, by `resume`.
+`close` stopped before the retro, on done-when check 2; the owner keeps the run. Next: the owner's approval of the reworded check and of slice 6 (Section shows the gaps without two tasks), then build it from `slice` step 2, then `close`.
 
 ## Design
 - **Chosen:** extend `tool-ab.mjs`. `ARMS` gains four rows and a `builtins` field, passed as `-e builtin:codemode`. Two task sets sit beside `locate-tasks/`: `real-fix-tasks/`, each task a commit, a prompt and its hidden test files, and `changing-file-tasks/`, each a small tree, its command and a checker. Both give the `prepare` and `verify` a `locate` task gives. The workspace is the commit's parent less `space/`, with `node_modules` cloned in, so a model can run tests; the hidden tests are copied in only after the model stops.
@@ -68,7 +68,7 @@ A recorded run of `scripts/bench/tool-ab.mjs` over four setups (bash alone, bash
   2. Go with 2 repeats, about $173 (between $104 and $242), 7 hours, cap $250 → reword that line to 2 repeats and $250, then land slice 4 from step 7
   3. Go with 3 repeats and a 5-minute prompt cache, not the owner's 1-hour one, about $194 (between $117 and $272), cap $280 → reword that line to $280 and name the cache in the Destination, then land slice 4 from step 7
   4. Stop at the pilot → drop slice 5 and the full run's done-when line, land slice 4, then `close`
-- close · 2026-12-26 · open
+- close · 2026-12-26 · answered 2026-12-26: 1
   why: two of the 16 past-fix prompts, `find-odd-names` and `own-edits-keep-anchors`, don't state everything their hidden tests expect, which "`--tasks real-fix` selects 16 past fixes" asks of each; 5 of the full run's 37 failures come from it
   needs: the owner's choice: keep the run and say so, run those two tasks again, or leave them out
   1. Keep the run, $0 → reword that line to except the two, named; plan slice 6 (Section shows the gaps without two tasks), which adds the cost gaps without them to `docs/tool-cost.md`, and build it from `slice` step 2; then `close`
