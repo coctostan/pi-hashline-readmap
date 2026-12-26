@@ -32,4 +32,4 @@ The last reply of each was read. 26 used bash alone and had changed files: their
 | `find-odd-names` | 3 | the runs also stopped turning `\` into `/`, which a test expects to stay (**the prompt says "exactly as fd printed it"**) |
 | `grep-paths-from-cwd` | 1 | summary mode doesn't name the file from the working directory, as the prompt asks |
 
-The three in bold account for 9 failures. Two of the prompts, `own-edits-keep-anchors` and `find-odd-names`, leave out something their tests expect (5 failures); `compound-command-routing`'s states everything (4). All 9 stand, since the plan, written before the run, redid only runs lost to the provider, a wrong model or a sleeping Mac. No run was redone.
+What is in bold accounts for 9 failures. Two of the prompts, `own-edits-keep-anchors` and `find-odd-names`, leave out something their tests expect (5 failures); `compound-command-routing`'s states everything (4). All 9 stand, since the plan, written before the run, redid only runs lost to the provider, a wrong model or a sleeping Mac. No run was redone.

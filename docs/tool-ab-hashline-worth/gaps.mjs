@@ -17,7 +17,8 @@ const RATIOS = {
 };
 
 const [out, leftOut = ""] = process.argv.slice(2);
-const runs = readFileSync(join(out, "results.jsonl"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((run) => !leftOut.split(",").includes(run.task));
+const excluded = leftOut.split(",");
+const runs = readFileSync(join(out, "results.jsonl"), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((run) => !excluded.includes(run.task));
 const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
 const signed = (value) => `${value > 0 ? "+" : ""}${value.toFixed(1).replace(/^-0\.0$/, "0.0")}`;
 
