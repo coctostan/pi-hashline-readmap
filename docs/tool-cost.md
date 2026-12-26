@@ -359,7 +359,7 @@ Bounds: two repeats give each spread from two means, so a gap a little past it i
 
 ## Bash alone, plain Pi and Hashline, 2026-12-26
 
-The run of hashline-worth (Hashline is tested against bash and plain Pi), for the owner to decide on: bash alone, bash with `codemode`, Pi's own tools and Hashline's, on Claude models with thinking on. It recommends nothing. Its artifacts, every pair's gaps and what the traces show are in [`docs/tool-ab-hashline-worth/`](https://github.com/coctostan/pi-hashline-readmap/blob/main/docs/tool-ab-hashline-worth/README.md):
+The run of hashline-worth, for the owner to decide on: bash alone, bash with `codemode`, Pi's own tools and Hashline's, on Claude models with thinking on. It recommends nothing. Its artifacts, every pair's gaps and what the traces show are in [`docs/tool-ab-hashline-worth/`](https://github.com/coctostan/pi-hashline-readmap/blob/main/docs/tool-ab-hashline-worth/README.md):
 
 ```sh
 caffeinate -is node scripts/bench/tool-ab.mjs \
@@ -467,7 +467,7 @@ From `gaps.md`: the first arm less, or over, the second, paired by task (a task'
 From `traces.md` and the traces:
 
 - **Three prompts left something open, and 9 of the 37 failures come from it:** 3 on `find-odd-names` (told to report names "exactly as fd printed it", the runs also stopped turning `\` into `/`, which a test still expects), 2 on `own-edits-keep-anchors` (told a result no longer says `read it again`, they dropped its whole line) and 4 on `compound-command-routing` (Haiku answered that no change had been asked for). They stand as failures, by the rule set before the run. Without those three tasks Sonnet passes all 39 in every arm and Haiku 34, 32, 31 and 34 of 39 in the arms' order above; Haiku's `pi-codemode` is then 7.7 points under `bash-only` (-22.3 to +6.9), so the one pass gap in bold no longer stands out.
-- **`pi-codemode` is mostly bash.** Its runs called `edit` or `write` in 10 of 48 `real-fix` runs on Opus, 2 on Sonnet and 16 on Haiku; nearly all the rest changed files through bash. With Hashline it was 48, 48 and 34. So the arm measures Pi's tools being on offer, more than their use.
+- **`pi-codemode` is mostly bash.** It changed the workspace's own files through bash, by its commands read in the traces, in 42 of 48 `real-fix` runs on Opus, 46 on Sonnet and 38 on Haiku, and in 10, 7 and 0 of 12 `changing-file` runs, scratch files and the script a prompt names left out. In 38, 46 and 31 of the `real-fix` runs bash was the only way: `edit` or `write` was called in 10, 2 and 16. In `hashline-codemode` those were called in 48, 48 and 34. So the arm measures Pi's tools being on offer, more than their use.
 - **`codemode`** was called in 14 of Opus's and Sonnet's 120 runs in `pi-codemode`, and in 78 of their 120 with Hashline. Haiku never called it.
 - **A run's first prompt**, tool declarations included, is about 1,600 tokens in `bash-only`, 2,300 in `scripting`, 3,400 in `pi-codemode` and 7,200 in `hashline-codemode` on `real-fix`.
 - **Wall time** is 52% tools on `real-fix`, mostly test suites run beside two other runs, so it is no latency measure; on `changing-file` it is 2%.
