@@ -240,7 +240,14 @@ describe("scoreStaleEdits", () => {
 		expect(after(calls(["b1", "bash", { command: "rg -n x" }]), answered("b1", "src/a.ts:3:x"))).toEqual([true]);
 		// grep prints paths from its own path argument
 		expect(after(calls(["g1", "grep", { pattern: "x", path: "src" }]), answered("g1", "a.ts:>>3:abc|x"))).toEqual([true]);
+		// a grep of the file alone shows its matches, not the file: named, and still outdated
+		expect(after(calls(["g1", "grep", { pattern: "x", path: "src/a.ts" }]), answered("g1", "3:abc|x"))).toEqual([true]);
 		expect(after(calls(["b1", "bash", { command: "rg -n x" }]), answered("b1", "lib/src/a.ts:3:x"))).toEqual([false]);
+		// a later move that changes the file again outdates what the call showed; one that leaves it alone doesn't
+		const cat = fix(moved("src/a.ts"), calls(["b1", "bash", { command: "cat src/a.ts" }]), answered("b1"));
+		const later = (changed: string) => scoreStaleEdits([readA, cat, fix(moved(changed), calls(["e1", "edit", { path: "src/a.ts" }]), answered("e1"))])[2].map(({ named }) => named);
+		expect(later("src/a.ts")).toEqual([false]);
+		expect(later("src/b.ts")).toEqual([true]);
 		// before the move, or not answered yet, it shows nothing of the file as it now is
 		const named = fix(calls(["r1", "read", { path: "src/a.ts" }]), answered("r1"), calls(["b1", "bash", { command: "cat src/a.ts" }]), answered("b1"));
 		const beside = fix(moved("src/a.ts"), calls(["b2", "bash", { command: "cat src/a.ts" }], ["e1", "edit", { path: "src/a.ts" }]), answered("b2"), answered("e1"));

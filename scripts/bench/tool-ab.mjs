@@ -796,7 +796,7 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 		const record = async (fix, proc, trace, verify) => {
 			streams.push(proc.stdout);
 			const result = await judge(fix, proc, trace, verify);
-			results.push({ ...result, session: task.id, place: streams.length, staleEdits: scoreStaleEdits(streams).at(-1) });
+			results.push({ ...result, session: task.id, place: streams.length });
 		};
 		try {
 			for (const [i, fix] of task.fixes.entries()) {
@@ -828,7 +828,8 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 		} finally {
 			await pi?.close();
 		}
-		return results;
+		const staleEdits = scoreStaleEdits(streams);
+		return results.map((result, i) => ({ ...result, staleEdits: staleEdits[i] }));
 	};
 	let keepScratch = false;
 	try {
