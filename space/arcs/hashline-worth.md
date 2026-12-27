@@ -65,7 +65,6 @@ A recorded run of `scripts/bench/tool-ab.mjs` over four setups (bash alone, bash
 - cut: `tests/bench-real-fix-tasks.test.ts` proves 16 pinned commits red and green on every `npm test`; run that part only when `scripts/bench/` or the packages change, by its own npm script and a CI path filter · added by `9038503d`; 58 s alone, `npm test` 94 s with it and 78 s without, one run each on 2026-12-26; its load made `tests/tui-diff-component.test.ts` pass its 10 s limit (#392)
 - shortcut: `answerCall` in `scripts/bench/tool-ab.mjs` misses the repository's name after a tab or in `gh -R<repo>`, and the checkout's path with a doubled slash; match the arguments as strings, not their JSON, when a trace shows such a call in a passing run · close reviews `060cefa6ea39` and `5b55e0eb859b`, medium; reproduced; none of the 768 recorded runs names either
 - shortcut: `providerSource` in `scripts/bench/tool-ab.mjs` runs git in the parent folder, so a provider passed as its repository's root gets a null commit in `run.json`; ask git inside a folder when a run passes one · close reviews `060cefa6ea39` and `5b55e0eb859b`, medium, by reading; the recorded runs pass `src/index.ts`
-- leftover: whether the gaps hold at `high` thinking, which the owner works at; reword the `find-odd-names` and `own-edits-keep-anchors` prompts in `scripts/bench/real-fix-tasks/tasks.mjs` before such a run · seen twice, `809acc0f`'s "an Opus or thinking-on run"
 
 ## Stops
 - slice 4 (Pilot shows the real cost) · 2026-12-25 · answered 2026-12-25: 1
