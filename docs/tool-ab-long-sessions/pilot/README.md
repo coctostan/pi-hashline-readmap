@@ -26,7 +26,7 @@ caffeinate -is node scripts/bench/tool-ab.mjs \
 
 - **Passes: no.** Every fix passed at every place, the eighth as the first. With nothing failing, more repeats can show a gap only if failures start to appear.
 - **Stale views: no.** The count reads `edit` calls, and Pi's arm made 12, all but one of them in a session's first fix. It edited through bash, so its zero says nothing about how it met moved files.
-- **Cost: a little.** Hashline cost 15% more on Opus and 3% more on Sonnet, one session a cell. Paired by fix, the ratio's geometric mean is 1.14 (95% interval 1.02 to 1.28) on Opus and 1.04 (0.93 to 1.17) on Sonnet; those intervals take a session's eight fixes as independent, which they aren't, so the true ones are wider. In separate runs at `low` thinking the December run found 1.21 and 1.13.
+- **Cost: not from one run.** Hashline's two sessions together cost 15% more than Pi's on Opus and 3% more on Sonnet. With one run of each session, nothing here says how much of that would come back in a second.
 
 ## What the full run would cost
 
