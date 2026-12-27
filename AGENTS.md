@@ -15,6 +15,7 @@ git: { merge: agent, push: free, main-direct: process-only }
 ## Hard rules
 - Name an arc or slice by its title at its first mention in a reply, a Markdown file, a PR body or a commit message: a slice as `slice <n> (<Title>)`, an arc as `<slug> (<Title>)`. One cited in passing, as a source or a precedent, is a mention too. Each later mention in the same text is bare, `slice <n>` or `<slug>`. In an arc file, `blocked-by` and `From slice` numbers stay bare.
 - Shrink a tool result only when the full result stays recoverable: accuracy outranks token savings.
+- Before changing the line hash, `src/hashline.ts`'s path, or the names `computeLineHash` and `ensureHashInit`, send pi-codegraph a handoff in `space/handoffs/`: its CI clones this repo's `main` and compares its own hash with this one, so both must move together.
 
 ## Prove
 - Checks: `npm test -- tests/<file>.test.ts`; `npm test && npm run typecheck`
