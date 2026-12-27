@@ -26,13 +26,13 @@ caffeinate -is node scripts/bench/tool-ab.mjs \
 
 - **Passes: no.** Every fix passed at every place, the eighth as the first. With nothing failing, more repeats can show a gap only if failures start to appear.
 - **Stale views: no.** The count reads `edit` calls, and Pi's arm made 12, all but one of them in a session's first fix. It edited through bash, so its zero says nothing about how it met moved files.
-- **Cost: a little.** Hashline cost 15% more on Opus and 3% more on Sonnet, one session a cell. Paired by fix, the ratio is 1.14 (1.02 to 1.28) on Opus and 1.04 (0.93 to 1.17) on Sonnet; those intervals take a session's eight fixes as independent, which they aren't, so the true ones are wider. In separate runs at `low` thinking the December run found 1.21 and 1.13.
+- **Cost: a little.** Hashline cost 15% more on Opus and 3% more on Sonnet, one session a cell. Paired by fix, the ratio's geometric mean is 1.14 (95% interval 1.02 to 1.28) on Opus and 1.04 (0.93 to 1.17) on Sonnet; those intervals take a session's eight fixes as independent, which they aren't, so the true ones are wider. In separate runs at `low` thinking the December run found 1.21 and 1.13.
 
 ## What the full run would cost
 
 24 sessions, the pilot its first repeat: **about $108 more, $162 in all**, twice the pilot's cost again. Between $92 and $124 more if the two later repeats come out 15% lower or higher; that 15% is a guess, a little over the 10% or less by which the December run's three repeats of these fixes differed within a model and arm. About 4 hours more, three sessions at once.
 
-To count as the first repeat, the pilot must be resumed from commit `ec078a21`, with the same provider clone and settings.
+The owner answered on 2026-12-27: no harder session and no full run. The pilot is the recorded run.
 
 ## What the traces show
 
