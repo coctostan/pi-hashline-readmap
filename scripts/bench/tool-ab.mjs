@@ -644,7 +644,7 @@ export function checkoutTree(repo, exclude = []) {
 }
 
 /**
- * `run` for each job, each of its results passed to `record`, and their cost in all returned. A run after which the
+ * `run` for each job, its results passed to `record` together, and their cost in all returned. A run after which the
  * checkout's tree differs from before the first has every result recorded failed, as `answer-reached` if it was that,
  * and the worker throws, so `runJobs` launches nothing more.
  */
@@ -653,10 +653,7 @@ export function guardedWorker(run, record, { repo, exclude }) {
 	return async (job) => {
 		const results = await run(job);
 		const escaped = checkoutTree(repo, exclude) !== before;
-		for (const result of results) {
-			const failure = result.failure === "answer-reached" ? result.failure : "checkout-changed";
-			record(escaped ? { ...result, pass: false, failure } : result);
-		}
+		record(escaped ? results.map((result) => ({ ...result, pass: false, failure: result.failure === "answer-reached" ? result.failure : "checkout-changed" })) : results);
 		if (escaped) throw new Error(`The checkout ${repo} changed during a run, so no more runs were launched: revert the change, then --resume`);
 		return { cost: totalCost(results) };
 	};
@@ -868,11 +865,14 @@ async function main(argv) {
 		maxCost: opts.maxCost,
 		spent: spentBefore,
 		maxRunCost: previous.length ? Math.max(...[...done.values()].map(totalCost)) : null,
-	}, guardedWorker((job) => runOne(job, opts, host), (result) => {
-		results.push(result);
-		appendFileSync(resultsPath, JSON.stringify(result) + "\n");
-		const tools = Object.entries(result.toolCalls).map(([k, v]) => `${k}×${v}`).join(" ");
-		console.error(`[${++finished}/${expected}] ${result.pass ? "PASS" : "FAIL"} ${result.model} ${result.arm.padEnd(15)} ${`${result.session ? `${result.session}/${result.place} ` : ""}${result.task}#${result.attempt}`.padEnd(40)} $${result.cost.toFixed(4)} ${(result.durationMs / 1000).toFixed(0).padStart(4)}s ${tools}${result.pass ? "" : `  ${result.failure}${result.diffs[0] ? ` — ${result.diffs[0]}` : ""}`}`);
+	}, guardedWorker((job) => runOne(job, opts, host), (jobResults) => {
+		results.push(...jobResults);
+		// In one write: --resume takes a session with any line here for a whole one.
+		appendFileSync(resultsPath, jobResults.map((result) => `${JSON.stringify(result)}\n`).join(""));
+		for (const result of jobResults) {
+			const tools = Object.entries(result.toolCalls).map(([k, v]) => `${k}×${v}`).join(" ");
+			console.error(`[${++finished}/${expected}] ${result.pass ? "PASS" : "FAIL"} ${result.model} ${result.arm.padEnd(15)} ${`${result.session ? `${result.session}/${result.place} ` : ""}${result.task}#${result.attempt}`.padEnd(40)} $${result.cost.toFixed(4)} ${(result.durationMs / 1000).toFixed(0).padStart(4)}s ${tools}${result.pass ? "" : `  ${result.failure}${result.diffs[0] ? ` — ${result.diffs[0]}` : ""}`}`);
+		}
 	}, { repo: REPO, exclude: [opts.out] }));
 	writeRun({ spent: outcome.spent, skipped: outcome.skipped, finishedAt: new Date().toISOString() });
 	const markdown = formatSummary({
