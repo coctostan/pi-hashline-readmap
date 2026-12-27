@@ -1,4 +1,5 @@
 import type { ChangingFileTask } from "./changing-file-tasks/tasks.mjs";
+import type { StaleEdit } from "./confusion.mjs";
 import type { EventSummary } from "./lib.mjs";
 import type { LocateTask } from "./locate-tasks/tasks.mjs";
 import type { LongSession, RealFixTask } from "./real-fix-tasks/tasks.mjs";
@@ -70,10 +71,11 @@ export function answerCall(stdout: string, paths?: { repo: string; home: string 
 
 export interface RunResult extends RunScore {
   set: TaskSet;
-  /** In a long session, the fix; `session` then names the session and `place` the fix's place in it, from 1. */
+  /** In a long session, the fix; `session` then names the session, `place` the fix's place in it, from 1, and `staleEdits` its edits on a view a move had outdated. */
   task: string;
   session?: string;
   place?: number;
+  staleEdits?: StaleEdit[];
   arm: string;
   model: string;
   attempt: number;
@@ -91,7 +93,7 @@ export interface SummaryRow {
   repeats: number;
   passed: number;
   totalCost: number;
-  metrics: Record<"pass" | "inputTokens" | "outputTokens" | "cost" | "wallTime" | "toolCalls" | "errors" | "rejected" | "redundant" | "wrongTool" | "callsBeforeTouch" | "edits" | EditFailure | "callsPerLandedEdit" | "readsBeforeEdit", Metric>;
+  metrics: Record<"pass" | "inputTokens" | "outputTokens" | "cost" | "wallTime" | "toolCalls" | "errors" | "rejected" | "redundant" | "wrongTool" | "callsBeforeTouch" | "edits" | EditFailure | "callsPerLandedEdit" | "readsBeforeEdit" | "promptTokens" | "reads" | "refused" | "staleEdits" | "staleRefused" | "staleNamed", Metric>;
 }
 export function summarizeRuns(results: RunResult[]): SummaryRow[];
 export function formatSummary(summary: {

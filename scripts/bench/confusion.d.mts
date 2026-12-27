@@ -39,4 +39,14 @@ export interface CorpusSummary {
 }
 /** Scores a session file or event stream; only the latter shows the calls a codemode script makes. */
 export function scoreSession(text: string): ScoredSession;
+/** An `edit` call of a file that a move changed after the session last read, edited or wrote it; `outcome` is null when no result came. */
+export interface StaleEdit {
+  /** Relative to the session's cwd. */
+  path: string;
+  outcome: "refused" | "landed" | null;
+  /** Whether another call's arguments or result named the file since the move. */
+  named: boolean;
+}
+/** The stale-view edits of each fix of a long session, from its fixes' event streams in order. */
+export function scoreStaleEdits(streams: string[]): StaleEdit[][];
 export function summarizeCorpus(scored: ScoredSession[]): CorpusSummary;

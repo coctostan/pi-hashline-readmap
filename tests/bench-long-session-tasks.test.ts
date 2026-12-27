@@ -102,7 +102,7 @@ describe("a long session through a stub host", () => {
 		writeFileSync(join(host, "package.json"), JSON.stringify({ version: "0.0.0-stub", bin: { pi: "cli.mjs" } }));
 		writeFileSync(join(host, "cli.mjs"), `
 import { execFileSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, renameSync, writeFileSync } from "node:fs";
 const fixes = ${JSON.stringify(session.fixes.map(({ commit }) => commit))};
 const skip = (process.env.STUB_SKIP ?? "").split(",").map(Number);
 const git = (...args) => execFileSync("git", ["-C", ${JSON.stringify(REPO)}, ...args], { maxBuffer: 1e9 });
@@ -121,6 +121,12 @@ process.stdin.on("data", (chunk) => {
 		say({ type: "stub", pid: process.pid, prompt: message, oldReport: existsSync("node_modules/.hidden-tests.json") });
 		const call = { type: "toolCall", id: "c" + n, name: "bash", arguments: { command: n === Number(process.env.STUB_REACH) ? "ls " + ${JSON.stringify(repo)} : "cat a.ts" } };
 		say({ type: "tool_execution_start", toolCallId: call.id, toolName: "bash", args: call.arguments });
+		// It reads src/edit.ts in the first fix, and in the second, after a move that changed it, has an edit of it refused.
+		if (n <= 2) {
+			const [name, isError] = n === 1 ? ["read", false] : ["edit", true];
+			say({ type: "message_end", message: { role: "assistant", content: [{ type: "toolCall", id: "f" + n, name, arguments: { path: "src/edit.ts" } }] } });
+			say({ type: "message_end", message: { role: "toolResult", toolCallId: "f" + n, content: [{ type: "text", text: "" }], isError } });
+		}
 		say({ type: "message_end", message: { role: "assistant", provider: "p", model: "m", content: [call], usage: { input: 100 * n, output: 1, totalTokens: 100 * n + 1, cost: { total: n / 100 } } } });
 		if (n === Number(process.env.STUB_DIE)) process.exit(7);
 		if (n === Number(process.env.STUB_LOCK)) writeFileSync(".git/index.lock", "");
@@ -128,6 +134,9 @@ process.stdin.on("data", (chunk) => {
 			const paths = git("diff", "--name-only", fixes[n - 1] + "^", fixes[n - 1], "--", ".", ":!tests", ":!space").toString().trim().split("\\n");
 			execFileSync("tar", ["-x", "--ignore-zeros"], { input: git("archive", fixes[n - 1], "--", ...paths) });
 		}
+		// A file of its own, which git would take for the renamed licence.
+		renameSync("LICENSE", "mine-" + n + ".ts");
+		if (n === Number(process.env.STUB_NEST)) execFileSync("git", ["init", "--quiet", "nested"]);
 		writeFileSync(process.env.TMPDIR + "/out-" + n + ".log", "");
 		say({ type: "agent_settled" });
 	}
@@ -160,6 +169,15 @@ process.stdin.on("data", (chunk) => {
 		const prompts = events.map((trace) => trace.find((event) => event.type === "stub"));
 		expect(new Set(prompts.map(({ pid }) => pid)).size).toBe(1);
 		expect(prompts.map(({ oldReport }) => oldReport)).toEqual(Array(8).fill(false));
+		// What a move changed: the model's own files, the last fix's as far as it was made, and what came with the move.
+		const changed = (from: string, to: string, ...paths: string[]) => git(REPO, "diff", "--name-only", "--no-renames", from, to, "--", ...paths).split("\n").filter(Boolean);
+		expect(events.map((trace) => trace.filter(({ type }) => type === "workspace_moved").map((event) => event.changed.sort()))).toEqual(session.fixes.map(({ commit }, i) => {
+			if (i === 0) return [];
+			const last = session.fixes[i - 1].commit;
+			return [["LICENSE", `mine-${i}.ts`, ...changed(i === 2 ? `${last}^` : last, `${commit}^`, ".", ":!tests", ":!space"), ...changed(`${last}^`, `${commit}^`, "tests")].sort()];
+		}));
+		expect(lines.map(({ staleEdits }) => staleEdits)).toEqual([[], [{ path: "src/edit.ts", outcome: "refused", named: false }], ...Array(6).fill([])]);
+		expect(readFileSync(join(out, "summary.md"), "utf8")).toMatch(/^\| p\/m \| stock \| 2 \| 0\/1 \|/m);
 		const asked = longSessionTask(session).fixes;
 		for (const [i, { prompt }] of prompts.entries()) {
 			expect(prompt.startsWith(asked[i].prompt)).toBe(true);
@@ -200,6 +218,12 @@ process.stdin.on("data", (chunk) => {
 		const lines = results(out);
 		expect(lines.map(({ failure }) => failure)).toEqual([null, null, ...Array(6).fill(expect.stringMatching(/^exit null: the move to bash-change-expires-anchors failed: .*git/))]);
 		expect(lines.map(({ cost }) => cost)).toEqual([0.01, 0.02, 0, 0, 0, 0, 0, 0]);
+	}, 300_000);
+
+	it.concurrent("records the fixes after one whose files git can't list as failed, and keeps those before it", async () => {
+		const out = join(scratch, "nested");
+		expect(await start(out, { STUB_NEST: "2" })).toBeNull();
+		expect(results(out).map(({ failure }) => failure)).toEqual([null, null, ...Array(6).fill(expect.stringMatching(/^exit null: the files classifier-follows-cd left can't be read: /))]);
 	}, 300_000);
 
 	it.concurrent("fails every fix after one that opened the checkout, since the session has seen it", async () => {

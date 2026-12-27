@@ -16,6 +16,8 @@ const REJECTED = /^(Invalid arguments for tool "|Validation failed for tool "|To
 const SEARCH_TOOLS = new Set(["grep", "find", "ls", "ast_search"]);
 const BASH_SEARCH = /(^|[\s|&;()])(grep|rg|find|fd|ls|tree)(?=$|[\s|&;()])/;
 const MUTATING_TOOLS = new Set(["edit", "write"]);
+/** Tools whose call, once it lands, has shown the model the file it names. */
+const VIEW_TOOLS = new Set(["read", "edit", "write"]);
 /** Why an `edit` was refused: Hashline's by its error code (src/ptc-error-codes.ts), the rest by their text. */
 const EDIT_FAILURE_CODES = {
 	"hash-mismatch": "anchor",
@@ -47,17 +49,40 @@ export const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"
 function messagesOf(text) {
 	let cwd = null;
 	const messages = [];
+	let moved = [];
 	for (const line of text.split("\n")) {
 		if (!line.trim()) continue;
 		let entry;
 		try { entry = JSON.parse(line); } catch { continue; }
 		if (entry.type === "session") cwd ??= entry.cwd ?? null;
+		else if (entry.type === "workspace_moved") moved = entry.changed;
 		else if (entry.type === "message" || entry.type === "message_end") messages.push(entry.message);
 		else if (entry.parentToolCallId && entry.type === "tool_execution_start") messages.push({ role: "assistant", content: [{ type: "toolCall", id: entry.toolCallId, name: entry.toolName, arguments: entry.args }] });
 		else if (entry.parentToolCallId && entry.type === "tool_execution_end") messages.push({ role: "toolResult", toolCallId: entry.toolCallId, content: entry.result?.content, details: entry.result?.details, isError: entry.isError });
 		else if (entry.type === "compaction" && entry.systemMessage) messages.push({ ...entry.systemMessage, checkpoint: true });
 	}
-	return { cwd, messages };
+	return { cwd, messages, moved };
+}
+
+/** A tool's `path` argument, where its results print paths from there; else null. */
+const searchBaseOf = (tool, args) => (SEARCH_TOOLS.has(tool) && typeof args.path === "string" ? args.path : null);
+
+/**
+ * A test of whether a text names the file as given, absolute, or relative to the cwd with or without `./`; with `base`,
+ * a search tool's `path` argument, also relative to it, as the tool prints its results (grep in src prints a.ts).
+ */
+function touches(cwd, given, base = null) {
+	const target = cwd ? resolve(cwd, given) : given;
+	const within = (from) => {
+		const rel = relative(from, target);
+		return rel && !rel.startsWith("..") && !isAbsolute(rel) ? rel : null;
+	};
+	const rel = cwd ? within(cwd) : null;
+	const fromBase = cwd && base !== null ? within(resolve(cwd, base)) : null;
+	const forms = [...new Set([given, target, ...(rel ? [rel, `./${rel}`] : []), ...(fromBase ? [fromBase] : [])])];
+	// After the path: no name character, and no `.` running into another extension (src/a.ts.bak), though a full stop may end it.
+	const pattern = new RegExp(`(^|[^\\w./-])(${forms.map(escapeRegExp).join("|")})(?![\\w/-]|\\.\\w)`);
+	return (text) => pattern.test(text);
 }
 
 /** Score one session file or event stream. */
@@ -74,29 +99,12 @@ export function scoreSession(text) {
 	const reads = new Map();
 	const editedFiles = new Map();
 
-	/**
-	 * A text names the file as the edit gives it, absolute, or relative to the cwd with or without `./`; with `base`,
-	 * a search tool's `path` argument, also relative to it, as the tool prints its results (grep in src prints a.ts).
-	 */
-	const touches = (given, base = null) => {
-		const target = cwd ? resolve(cwd, given) : given;
-		const within = (from) => {
-			const rel = relative(from, target);
-			return rel && !rel.startsWith("..") && !isAbsolute(rel) ? rel : null;
-		};
-		const rel = cwd ? within(cwd) : null;
-		const fromBase = cwd && base !== null ? within(resolve(cwd, base)) : null;
-		const forms = [...new Set([given, target, ...(rel ? [rel, `./${rel}`] : []), ...(fromBase ? [fromBase] : [])])];
-		// After the path: no name character, and no `.` running into another extension (src/a.ts.bak), though a full stop may end it.
-		const pattern = new RegExp(`(^|[^\\w./-])(${forms.map(escapeRegExp).join("|")})(?![\\w/-]|\\.\\w)`);
-		return (text) => pattern.test(text);
-	};
 	const closeTask = () => {
 		if (!task?.edit) return;
-		const touched = touches(task.edit.path);
+		const touched = touches(cwd, task.edit.path);
 		const last = task.calls.indexOf(task.edit.entry);
 		const found = task.calls.findIndex((entry, i) => i <= last && (touched(entry.argsText)
-			|| (entry.searchBase === null ? touched : touches(task.edit.path, entry.searchBase))(entry.resultText)));
+			|| (entry.searchBase === null ? touched : touches(cwd, task.edit.path, entry.searchBase))(entry.resultText)));
 		// The edit itself touches its file, even where JSON escaping hides the path from the pattern.
 		const index = found === -1 ? last : found;
 		tasks.push({ editId: task.edit.entry.record.id, callsBeforeTouch: index, touchedBy: task.calls[index].record.tool });
@@ -133,8 +141,7 @@ export function scoreSession(text) {
 				if (isSearch) searches.add(key);
 				if (MUTATING_TOOLS.has(block.name)) searches = new Set();
 				calls.push(record);
-				const searchBase = SEARCH_TOOLS.has(block.name) && typeof args.path === "string" ? args.path : null;
-				const entry = { record, argsText: JSON.stringify(args), resultText: "", searchBase };
+				const entry = { record, argsText: JSON.stringify(args), resultText: "", searchBase: searchBaseOf(block.name, args) };
 				byId.set(block.id, entry);
 				const path = args.path ?? args.file_path;
 				if (typeof path === "string" && (block.name === "read" || block.name === "edit")) {
@@ -164,6 +171,48 @@ export function scoreSession(text) {
 	}
 	closeTask();
 	return { cwd, calls, tasks, editedFiles: [...editedFiles].map(([path, readsBefore]) => ({ path, readsBefore })) };
+}
+
+/**
+ * Per fix of a long session, given each one's event stream in order, its stale-view edits: `edit` calls of a file that a
+ * move between fixes (`workspace_moved`) changed after the session last read, edited or wrote it, whether refused,
+ * landed or, at a timeout, neither. `named` marks one whose file another call had named since that move, so a search or
+ * bash may have shown it as it now is.
+ */
+export function scoreStaleEdits(streams) {
+	// Per file seen, by its resolved path: whether a move changed it since, and whether a call named it since that move.
+	const seen = new Map();
+	return streams.map((stream) => {
+		const { cwd, messages, moved } = messagesOf(stream);
+		for (const path of moved) {
+			const file = resolve(cwd, path);
+			if (seen.has(file)) seen.set(file, { stale: true, named: false });
+		}
+		const edits = [];
+		const calls = new Map();
+		for (const message of messages) {
+			if (message?.role === "assistant") {
+				for (const { type, id, name, arguments: args = {} } of Array.isArray(message.content) ? message.content : []) {
+					if (type !== "toolCall") continue;
+					const path = args.path ?? args.file_path;
+					const file = typeof path === "string" && VIEW_TOOLS.has(name) ? resolve(cwd, path) : null;
+					const call = { file, argsText: JSON.stringify(args), searchBase: searchBaseOf(name, args), edit: null };
+					calls.set(id, call);
+					if (name !== "edit" || !seen.get(file)?.stale) continue;
+					call.edit = { path: relative(cwd, file), outcome: null, named: seen.get(file).named };
+					edits.push(call.edit);
+				}
+			} else if (message?.role === "toolResult" && calls.has(message.toolCallId)) {
+				const { file, argsText, searchBase, edit } = calls.get(message.toolCallId);
+				if (edit) edit.outcome = message.isError ? "refused" : "landed";
+				if (file && !message.isError) seen.set(file, { stale: false, named: false });
+				for (const [path, view] of seen) {
+					if (view.stale) view.named ||= touches(cwd, path)(argsText) || touches(cwd, path, searchBase)(textOf(message.content));
+				}
+			}
+		}
+		return edits;
+	});
 }
 
 /** Nearest-rank percentile of sorted numbers. */
