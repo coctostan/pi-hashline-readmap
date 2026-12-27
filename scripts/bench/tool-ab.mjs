@@ -141,8 +141,33 @@ function runCheck(args, timeoutMs, options = {}) {
 
 const checkExited = (what, { code, stderr }) => `${what} exited ${code}: ${stderr.trim().split("\n").at(-1) ?? ""}`.slice(0, 300);
 
-/** The files that differ between two trees or commits of a workspace, by their paths. */
-const changedFiles = (dir, before, after) => execFileSync("git", ["-C", dir, "diff", "--name-only", "--no-renames", "-z", before, after], { encoding: "utf8" }).split("\0").filter(Boolean);
+/**
+ * The files of a workspace outside `.git` and `node_modules`, each path with a hash of its content, or null where it has
+ * none to read. It never throws, whatever a model left there, so that a session goes on; git's own listing would.
+ */
+function fileHashes(dir) {
+	const hashes = new Map();
+	const walk = (folder) => {
+		let entries = [];
+		try { entries = readdirSync(join(dir, folder), { withFileTypes: true }); } catch {}
+		for (const entry of entries) {
+			const path = join(folder, entry.name);
+			if (entry.isDirectory()) {
+				if (entry.name !== ".git" && entry.name !== "node_modules") walk(path);
+				continue;
+			}
+			let hash = null;
+			// Only a regular file: reading a pipe would hang.
+			if (entry.isFile()) try { hash = shortHash(readFileSync(join(dir, path))); } catch {}
+			hashes.set(path, hash);
+		}
+	};
+	walk("");
+	return hashes;
+}
+
+/** The paths whose file differs between two `fileHashes`, or is in one alone. */
+const changedFiles = (before, after) => [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path) !== after.get(path));
 
 /** Commit a workspace, into a fresh repo when it has none, so git works as in a real checkout. */
 function commitWorkspace(dir, message) {
@@ -762,7 +787,7 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 		let stopped = null;
 		// What a fix's own events leave out: the folder, which RPC mode doesn't say, and the tools declared to an earlier fix.
 		let context = `${JSON.stringify({ type: "session", cwd: realpathSync(workspace) })}\n`;
-		// The files as the model left them after the last fix, as a git tree, and each fix's events so far.
+		// The files as the model left them after the last fix, by their hashes, and each fix's events so far.
 		let left = null;
 		const streams = [];
 		const record = async (fix, proc, trace, verify) => {
@@ -776,7 +801,7 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 				try {
 					if (!stopped) {
 						await fix.prepare(workspace);
-						if (left) moved = `${JSON.stringify({ type: "workspace_moved", changed: changedFiles(workspace, left, "HEAD") })}\n`;
+						if (left) moved = `${JSON.stringify({ type: "workspace_moved", changed: changedFiles(left, fileHashes(workspace)) })}\n`;
 					}
 				} catch (error) {
 					// What the model left can break a move, such as a locked git index; the fixes before it still count.
@@ -792,14 +817,8 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 				pi ??= startPi(options);
 				const proc = await pi.ask(`${fix.prompt}\n\n${SCRATCH_PROMPT}`, timeoutMs);
 				if (pi.ended()) stopped = `Pi ended in ${fix.id}`;
-				try {
-					// Before the fix's hidden tests arrive, which are the harness's and no move.
-					// shortcut: git can't add an empty repo or an unreadable file the model left, so such a one ends a session
-					// that could go on; list the files without git if a run ends so.
-					left = checkoutTree(workspace);
-				} catch (error) {
-					stopped ??= `the files ${fix.id} left can't be read: ${error.message.split("\n")[0]}`;
-				}
+				// Before the fix's hidden tests arrive, which are the harness's and no move.
+				left = fileHashes(workspace);
 				await record(fix, { ...proc, stdout: context + moved + proc.stdout }, trace);
 				context += proc.stdout.split("\n").filter(isSystemMessage).map((line) => `${line}\n`).join("");
 			}
