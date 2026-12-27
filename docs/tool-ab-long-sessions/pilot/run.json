@@ -1,0 +1,72 @@
+{
+  "arms": [
+    "pi-codemode",
+    "hashline-codemode"
+  ],
+  "repeat": 1,
+  "concurrency": 3,
+  "timeout": 1800,
+  "thinking": "high",
+  "providerExtensions": [
+    {
+      "path": "/Users/maxwellnewman/.cache/pi-hashline-readmap/bench-providers/pi-claude-header/src/index.ts",
+      "commit": "80b98d0cdfb04775df2b25bc51ec44d81a328351",
+      "changes": null
+    }
+  ],
+  "benchDir": "/Users/maxwellnewman/pi/workspace/pi-hashline-readmap/tmp/explicit-edit-benchmark",
+  "models": [
+    "anthropic-cc/claude-opus-5-6",
+    "anthropic-cc/claude-sonnet-5-6"
+  ],
+  "tasks": [
+    "long-session"
+  ],
+  "maxCost": 80,
+  "out": "/Users/maxwellnewman/pi/workspace/pi-hashline-readmap/tmp/bench-results/long-sessions-pilot",
+  "host": {
+    "version": "1.11.0",
+    "cli": "/Users/maxwellnewman/.cache/pi-hashline-readmap/bench-hosts/1.11.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
+  },
+  "extension": {
+    "entry": "/Users/maxwellnewman/pi/workspace/pi-hashline-readmap/index.ts",
+    "commit": "ec078a2107c07933aa29eb9d8792a3df8824bca4",
+    "changes": null
+  },
+  "snapshot": "06f775188a9d88496fb1bef2d54ba1b77aaf85ef",
+  "benchCommit": null,
+  "armDefinitions": [
+    {
+      "name": "pi-codemode",
+      "extension": false,
+      "builtins": [
+        "codemode"
+      ],
+      "exclude": [],
+      "tools": [
+        "+codemode"
+      ],
+      "env": {}
+    },
+    {
+      "name": "hashline-codemode",
+      "extension": true,
+      "builtins": [
+        "codemode"
+      ],
+      "exclude": [],
+      "tools": [
+        "+codemode"
+      ],
+      "env": {}
+    }
+  ],
+  "taskIds": [
+    "older-fixes",
+    "newer-fixes"
+  ],
+  "startedAt": "2026-12-27T17:19:51.441Z",
+  "spent": 53.9800838,
+  "skipped": 0,
+  "finishedAt": "2026-12-27T19:38:19.791Z"
+}
