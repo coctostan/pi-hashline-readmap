@@ -15,7 +15,7 @@ const tasks = [
 		id: "find-odd-names",
 		commit: "0c28f039c2759a60b098fe5a0291c293fefd4650",
 		tests: ["tests/find-regex.test.ts"],
-		prompt: "The find tool with `regex: true` lists files with `fd` and gets some names wrong. A name that holds a carriage return, U+2028 or U+2029 is reported as two files, and one that ends in such a character loses it, so a pattern can match a file that doesn't exist. Report each name whole, exactly as fd printed it. fd ends each name with `\\n` and nothing else separates them, but its output can arrive in chunks cut anywhere, even inside a character, and the last name can lack its `\\n`. Leave the arguments fd is called with as they are.",
+		prompt: "The find tool with `regex: true` lists files with `fd` and gets some names wrong. A name that holds a carriage return, U+2028 or U+2029 is reported as two files, and one that ends in such a character loses it, so a pattern can match a file that doesn't exist. Report each name whole, with every character it holds. fd ends each name with `\\n` and nothing else separates them, but its output can arrive in chunks cut anywhere, even inside a character, and the last name can lack its `\\n`. All else stays as it is: the arguments fd is called with; `\\` in a name read as `/`; the `./` before a name and the `/` after a folder's left off; a name outside the folder, `../` or `..\\` first, left out, but not one that only begins with two dots, such as `..cache/in.ts`; and an fd that fails before listing anything, or is killed, reported as an error.",
 	},
 	{
 		id: "outside-paths-absolute",
@@ -115,7 +115,7 @@ const tasks = [
 		id: "own-edits-keep-anchors",
 		commit: "ddc3ff171ad91421ba1eef292ddec7ab9ef19473",
 		tests: ["tests/edit-scenarios.test.ts", "tests/repro-144-stale-read-edit-guard.test.ts"],
-		prompt: "After the extension's own edit or write changes a file, an anchored edit on the next turn is refused with `file-not-read`, though the anchors the model has are still good: the extension already maps them to the lines' new places. A file that could be edited before our own successful edit or write should stay so after it, with anchors from the earlier read, or from write's own result. After `move_lines` takes lines out of a `from_path` file, that file's earlier anchors still edit it, so the result no longer says to `read it again`. Two things stay as they are: a text `replace` in a file that was never read doesn't make its anchors usable, and a change made by anything else, such as a bash command, still means a fresh read.",
+		prompt: "After the extension's own edit or write changes a file, an anchored edit on the next turn is refused with `file-not-read`, though the anchors the model has are still good: the extension already maps them to the lines' new places. A file that could be edited before our own successful edit or write should stay so after it, with anchors from the earlier read, or from write's own result. After `move_lines` takes lines out of a `from_path` file, that file's earlier anchors still edit it, so the result's note keeps its `Moved lines 2-5 out of source.ts` and drops only the advice after it, to `read it again`. Three things stay as they are: a text `replace` in a file that was never read doesn't make its anchors usable; a file that a bash command changed still needs a fresh read; and in a file that another program changed unseen, an edit of a changed line is still refused, while the other lines' anchors still work with no new read.",
 	},
 ];
 
