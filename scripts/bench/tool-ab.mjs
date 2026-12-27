@@ -142,8 +142,8 @@ function runCheck(args, timeoutMs, options = {}) {
 const checkExited = (what, { code, stderr }) => `${what} exited ${code}: ${stderr.trim().split("\n").at(-1) ?? ""}`.slice(0, 300);
 
 /**
- * The files of a workspace outside `.git` and `node_modules`, each path with a hash of its content, or null where it has
- * none to read. It never throws, whatever a model left there, so that a session goes on; git's own listing would.
+ * The files of a workspace outside `.git` and `node_modules`, each path with a hash of its content, or null for one
+ * that can't be read. It never throws, whatever a model left there, so that a session goes on; git's own listing would.
  */
 function fileHashes(dir) {
 	const hashes = new Map();
@@ -156,9 +156,9 @@ function fileHashes(dir) {
 				if (entry.name !== ".git" && entry.name !== "node_modules") walk(path);
 				continue;
 			}
-			let hash = null;
-			// Only a regular file: reading a pipe would hang.
-			if (entry.isFile()) try { hash = shortHash(readFileSync(join(dir, path))); } catch {}
+			// A link has no content of its own, and reading a pipe would hang.
+			let hash = "no regular file";
+			if (entry.isFile()) try { hash = shortHash(readFileSync(join(dir, path))); } catch { hash = null; }
 			hashes.set(path, hash);
 		}
 	};
@@ -166,8 +166,11 @@ function fileHashes(dir) {
 	return hashes;
 }
 
-/** The paths whose file differs between two `fileHashes`, or is in one alone. */
-const changedFiles = (before, after) => [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path) !== after.get(path));
+/** The paths whose file differs between two `fileHashes`, or is in one alone; one that couldn't be read isn't known to differ. */
+const changedFiles = (before, after) => [...new Set([...before.keys(), ...after.keys()])].filter((path) => {
+	const unknown = before.has(path) && after.has(path) && (before.get(path) === null || after.get(path) === null);
+	return !unknown && before.get(path) !== after.get(path);
+});
 
 /** Commit a workspace, into a fresh repo when it has none, so git works as in a real checkout. */
 function commitWorkspace(dir, message) {

@@ -136,13 +136,15 @@ process.stdin.on("data", (chunk) => {
 		}
 		// A file of its own, the licence under another name.
 		renameSync("LICENSE", "mine-" + n + ".ts");
-		// What git can't add, a file it ignores, and one whose mode alone changes.
+		// What git can't add, a file it ignores, two whose mode alone changes, and a package's.
 		if (n === 1) {
 			execFileSync("git", ["init", "--quiet", "nested"]);
 			writeFileSync("locked.ts", "");
 			chmodSync("locked.ts", 0);
 			writeFileSync("mine.log", "");
 			chmodSync("README.md", 0o755);
+			chmodSync("tsconfig.json", 0);
+			writeFileSync("node_modules/mine.js", "");
 		}
 		writeFileSync(process.env.TMPDIR + "/out-" + n + ".log", "");
 		say({ type: "agent_settled" });
