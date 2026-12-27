@@ -9,6 +9,7 @@
  */
 import { isAbsolute, relative, resolve } from "node:path";
 import { getBashAntiPatternHint, pipelineHeads } from "../../src/bash-anti-pattern-hints.ts";
+import { resolveToCwd } from "../../src/path-utils.ts";
 
 const encoder = new TextEncoder();
 // Pi refuses these calls before the tool runs (pi-ai utils/validation.js, the agent loop's tool lookup).
@@ -173,6 +174,13 @@ export function scoreSession(text) {
 	return { cwd, calls, tasks, editedFiles: [...editedFiles].map(([path, readsBefore]) => ({ path, readsBefore })) };
 }
 
+/** The file a call of a view tool names, resolved as the tools do; null for another tool's call, or a path they refuse. */
+function viewedFile(tool, args, cwd) {
+	const path = args.path ?? args.file_path;
+	if (typeof path !== "string" || !VIEW_TOOLS.has(tool)) return null;
+	try { return resolveToCwd(path, cwd); } catch { return null; }
+}
+
 /**
  * Per fix of a long session, given each one's event stream in order, its stale-view edits: `edit` calls of a file that a
  * move between fixes (`workspace_moved`) changed after the session last read, edited or wrote it, whether refused,
@@ -194,8 +202,7 @@ export function scoreStaleEdits(streams) {
 			if (message?.role === "assistant") {
 				for (const { type, id, name, arguments: args = {} } of Array.isArray(message.content) ? message.content : []) {
 					if (type !== "toolCall") continue;
-					const path = args.path ?? args.file_path;
-					const file = typeof path === "string" && VIEW_TOOLS.has(name) ? resolve(cwd, path) : null;
+					const file = viewedFile(name, args, cwd);
 					const call = { file, argsText: JSON.stringify(args), searchBase: searchBaseOf(name, args), edit: null };
 					calls.set(id, call);
 					if (name !== "edit" || !seen.get(file)?.stale) continue;

@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { scoreSession, scoreStaleEdits, summarizeCorpus } from "../scripts/bench/confusion.mjs";
 
@@ -208,6 +210,18 @@ describe("scoreStaleEdits", () => {
 		const after = (isError: boolean) => scoreStaleEdits([readA, fix(moved("src/a.ts"), ...look("l2", isError), ...edit)])[1].filter(({ outcome }) => outcome === "landed");
 		expect(after(true)).toHaveLength(1);
 		expect(after(false)).toHaveLength(tool === "edit" ? 1 : 0);
+	});
+
+	it("knows a file by each spelling the tools take: absolute, relative, from ~ or as a file URL", () => {
+		const home = homedir();
+		const at = (cwd: string, ...events: unknown[]) => lines([{ type: "session", cwd }, ...events]);
+		const inHome = (path: string) => scoreStaleEdits([
+			at(home, calls(["r1", "read", { path }]), answered("r1")),
+			at(home, moved("src/a.ts"), calls(["e1", "edit", { path: "src/a.ts" }]), answered("e1")),
+		])[1];
+		for (const path of [join(home, "src/a.ts"), "./src/a.ts", "~/src/a.ts", pathToFileURL(join(home, "src/a.ts")).href]) expect(inHome(path), path).toHaveLength(1);
+		// a malformed URL, which the tools refuse, names no file
+		expect(inHome("file://%")).toEqual([]);
 	});
 
 	it("judges an edit by what the session had seen when it was sent, so one beside its read still counts", () => {
