@@ -46,7 +46,8 @@
  *   node scripts/bench/tool-ab.mjs --models openai-codex/gpt-6-luna --max-cost 1
  *   node scripts/bench/tool-ab.mjs --models openai-codex/gpt-6-luna --tasks ansi-cursor-codes --repeat 2 --max-cost 0.5
  *
- * A long session is one run of the schedule and the cap, and writes one result line per fix.
+ * A long session is one run of the schedule and the cap, and writes one result line per fix, with the edits it made on
+ * an outdated view of a file (`staleEdits`); summary.md then has a table by place in the session.
  *
  * Options:
  *   --models LIST        Comma-separated Pi models (required)
@@ -84,7 +85,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { selectCompatHost } from "../pi-compat-host.mjs";
-import { escapeRegExp, scoreSession } from "./confusion.mjs";
+import { escapeRegExp, scoreSession, scoreStaleEdits } from "./confusion.mjs";
 import { CHANGING_FILE_TASKS } from "./changing-file-tasks/tasks.mjs";
 import { describeByteDiff, ensureBenchCheckout, loadTasks, providerExtensions, readTree, selectTasks as sampleEditTasks, verifyTree, writeTree } from "./explicit-edit.mjs";
 import { runPi, startPi, summarizeEvents } from "./lib.mjs";
@@ -139,6 +140,37 @@ function runCheck(args, timeoutMs, options = {}) {
 }
 
 const checkExited = (what, { code, stderr }) => `${what} exited ${code}: ${stderr.trim().split("\n").at(-1) ?? ""}`.slice(0, 300);
+
+/**
+ * The files of a workspace outside `.git` and `node_modules`, each path with a hash of its content, or null for one
+ * that can't be read. It never throws, whatever a model left there, so that a session goes on; git's own listing would.
+ */
+function fileHashes(dir) {
+	const hashes = new Map();
+	const walk = (folder) => {
+		let entries = [];
+		try { entries = readdirSync(join(dir, folder), { withFileTypes: true }); } catch {}
+		for (const entry of entries) {
+			const path = join(folder, entry.name);
+			if (entry.isDirectory()) {
+				if (entry.name !== ".git" && entry.name !== "node_modules") walk(path);
+				continue;
+			}
+			// A link has no content of its own, and reading a pipe would hang.
+			let hash = "no regular file";
+			if (entry.isFile()) try { hash = shortHash(readFileSync(join(dir, path))); } catch { hash = null; }
+			hashes.set(path, hash);
+		}
+	};
+	walk("");
+	return hashes;
+}
+
+/** The paths whose file differs between two `fileHashes`, or is in one alone; one that couldn't be read isn't known to differ. */
+const changedFiles = (before, after) => [...new Set([...before.keys(), ...after.keys()])].filter((path) => {
+	const unknown = before.has(path) && after.has(path) && (before.get(path) === null || after.get(path) === null);
+	return !unknown && before.get(path) !== after.get(path);
+});
 
 /** Commit a workspace, into a fresh repo when it has none, so git works as in a real checkout. */
 function commitWorkspace(dir, message) {
@@ -418,6 +450,12 @@ const METRICS = {
 	...Object.fromEntries(EDIT_FAILURES.map((kind) => [kind, (run) => run.confusion.editFailures[kind]])),
 	callsPerLandedEdit: (run) => run.confusion.callsPerLandedEdit,
 	readsBeforeEdit: (run) => run.confusion.readsBeforeEdit,
+	promptTokens: (run) => run.promptTokens ?? null,
+	reads: (run) => run.toolCalls.read ?? 0,
+	refused: (run) => EDIT_FAILURES.reduce((sum, kind) => sum + run.confusion.editFailures[kind], 0),
+	staleEdits: (run) => run.staleEdits?.length ?? null,
+	staleRefused: (run) => run.staleEdits?.filter((edit) => edit.outcome === "refused").length ?? null,
+	staleNamed: (run) => run.staleEdits?.filter((edit) => edit.named).length ?? null,
 };
 const mean = (values) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null);
 
@@ -485,6 +523,24 @@ const EDIT_COLUMNS = [
 	["callsPerLandedEdit", "Calls per landed edit", 1, 1, "", ""],
 	["readsBeforeEdit", "Reads before edit", 1, 1, "", ""],
 ];
+const PLACE_COLUMNS = [
+	["cost", "Cost", 4, 1, "$", ""],
+	["promptTokens", "Prompt tokens", 0, 1, "", ""],
+	["reads", "Read calls", 1, 1, "", ""],
+	["edits", "Edit calls", 1, 1, "", ""],
+	["refused", "Refused edits", 2, 1, "", ""],
+	["staleEdits", "Stale-view edits", 2, 1, "", ""],
+	["staleRefused", "Stale refused", 2, 1, "", ""],
+	["staleNamed", "Stale named", 2, 1, "", ""],
+];
+
+/** A row per model, arm and place in a long session, each model and arm's first row holding all its places. */
+function rowsByPlace(results) {
+	const fixes = results.filter((run) => run.place);
+	const places = [...new Set(fixes.map((run) => run.place))].sort((a, b) => a - b);
+	const rows = places.flatMap((place) => summarizeRuns(fixes.filter((run) => run.place === place)).map((row) => ({ ...row, place })));
+	return summarizeRuns(fixes).flatMap((all) => [{ ...all, place: "all" }, ...rows.filter((row) => row.model === all.model && row.arm === all.arm)]);
+}
 
 /** A table row per task and model, in the order of `rows`, each cell an arm's passes over its runs. */
 function passesPerTask(rows, results) {
@@ -513,6 +569,7 @@ export function formatSummary({ rows, results, meta }) {
 	const cells = (row, columns) => columns.map(([metric, , ...format]) => cell(row.metrics[metric], ...format)).join(" | ");
 	const headers = (columns) => columns.map(([, header]) => header).join(" | ");
 	const failed = results.filter((run) => !run.pass);
+	const byPlace = rowsByPlace(results);
 	return [
 		`# Tool arms A/B — ${meta.models.join(", ")}`,
 		"",
@@ -531,6 +588,16 @@ export function formatSummary({ rows, results, meta }) {
 		`|---|---|---|${EDIT_COLUMNS.map(() => "---").join("|")}|`,
 		...rows.map((row) => `| ${row.set} | ${row.model} | ${row.arm} | ${cells(row, EDIT_COLUMNS)} |`),
 		"",
+		...(byPlace.length ? [
+			"## By place in the session",
+			"",
+			"Long sessions by a fix's place, both sessions together, each cell the mean per fix. Prompt tokens are the size of the fix's first model request. A stale-view edit is an `edit` call of a file that a move between fixes changed after the session last read, edited or wrote it with those tools; stale refused are those refused, and stale named those whose file another call, such as a grep or bash, had named since the move, so the model may have seen it as it now is.",
+			"",
+			`| Model | Arm | Place | Pass | ${headers(PLACE_COLUMNS)} |`,
+			`|---|---|---|---|${PLACE_COLUMNS.map(() => "---").join("|")}|`,
+			...byPlace.map((row) => `| ${row.model} | ${row.arm} | ${row.place} | ${row.passed}/${row.runs} | ${cells(row, PLACE_COLUMNS)} |`),
+			"",
+		] : []),
 		"## Passes per task",
 		"",
 		...passesPerTask(rows, results),
@@ -723,10 +790,22 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 		let stopped = null;
 		// What a fix's own events leave out: the folder, which RPC mode doesn't say, and the tools declared to an earlier fix.
 		let context = `${JSON.stringify({ type: "session", cwd: realpathSync(workspace) })}\n`;
+		// The files as the model left them after the last fix, by their hashes, and each fix's events so far.
+		let left = null;
+		const streams = [];
+		const record = async (fix, proc, trace, verify) => {
+			streams.push(proc.stdout);
+			const result = await judge(fix, proc, trace, verify);
+			results.push({ ...result, session: task.id, place: streams.length });
+		};
 		try {
 			for (const [i, fix] of task.fixes.entries()) {
+				let moved = "";
 				try {
-					if (!stopped) await fix.prepare(workspace);
+					if (!stopped) {
+						await fix.prepare(workspace);
+						if (left) moved = `${JSON.stringify({ type: "workspace_moved", changed: changedFiles(left, fileHashes(workspace)) })}\n`;
+					}
 				} catch (error) {
 					// What the model left can break a move, such as a locked git index; the fixes before it still count.
 					if (i === 0) throw error;
@@ -735,20 +814,22 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 				const trace = join(traces, name, `${i + 1}-${fix.id}.jsonl`);
 				if (stopped) {
 					const unasked = { code: null, stdout: context, stderr: stopped, timedOut: false, durationMs: 0 };
-					results.push({ ...await judge(fix, unasked, trace, async () => []), session: task.id, place: i + 1 });
+					await record(fix, unasked, trace, async () => []);
 					continue;
 				}
 				pi ??= startPi(options);
 				const proc = await pi.ask(`${fix.prompt}\n\n${SCRATCH_PROMPT}`, timeoutMs);
 				if (pi.ended()) stopped = `Pi ended in ${fix.id}`;
-				const result = await judge(fix, { ...proc, stdout: context + proc.stdout }, trace);
-				results.push({ ...result, session: task.id, place: i + 1 });
+				// Before the fix's hidden tests arrive, which are the harness's and no move.
+				left = fileHashes(workspace);
+				await record(fix, { ...proc, stdout: context + moved + proc.stdout }, trace);
 				context += proc.stdout.split("\n").filter(isSystemMessage).map((line) => `${line}\n`).join("");
 			}
 		} finally {
 			await pi?.close();
 		}
-		return results;
+		const staleEdits = scoreStaleEdits(streams);
+		return results.map((result, i) => ({ ...result, staleEdits: staleEdits[i] }));
 	};
 	let keepScratch = false;
 	try {

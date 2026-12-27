@@ -355,6 +355,35 @@ describe("summarizeRuns", () => {
 		expect(table).toContain("| edit | m | bash-read-edit | 0.0 | 0.00 | 0.00 | 0.00 | 0.00 | - | - |");
 	});
 
+	it("prints a long session's figures by place, a row for the whole session first, and no such table without one", () => {
+		const fix = (place: number, attempt: number, overrides: Partial<RunResult>) => run({ set: "long-session", task: `f${place}`, session: "s", place, attempt, staleEdits: [], ...overrides });
+		const stale = (outcome: "refused" | "landed" | null, named: boolean) => ({ path: "a.ts", outcome, named });
+		const edits = (count: number, text: number, anchor: number) => ({ ...run({}).confusion, edits: count, editFailures: { anchor, text, arguments: 0, other: 0 } });
+		const fixes = [
+			fix(1, 1, { cost: 0.1, promptTokens: 2000, toolCalls: { read: 4, bash: 1 }, confusion: edits(1, 0, 0) }),
+			fix(2, 1, { cost: 0.3, promptTokens: 9000, toolCalls: { bash: 1 }, pass: false, failure: "check", confusion: edits(3, 1, 1), staleEdits: [stale("refused", false), stale("landed", true)] }),
+			fix(1, 2, { cost: 0.1, promptTokens: 2000, toolCalls: { read: 2 }, confusion: edits(1, 0, 0) }),
+			fix(2, 2, { cost: 0.5, promptTokens: 7000, toolCalls: { read: 2 }, confusion: edits(1, 0, 0), staleEdits: [stale(null, false)] }),
+			fix(1, 1, { arm: "extension", cost: 0.2 }),
+			fix(1, 1, { model: "m2", cost: 0.4 }),
+		];
+		const summary = (results: RunResult[]) => formatSummary({ rows: summarizeRuns(results), results, meta: { models: ["m"], arms: ["stock", "extension"], repeat: 2, hostVersion: "1.11.0", spent: 1, maxCost: 2, skipped: 0, startedAt: "2026-12-27T12:00:00.000Z" } });
+		const text = summary([run({}), ...fixes]);
+		const table = text.slice(text.indexOf("## By place in the session"), text.indexOf("## Passes per task"));
+		expect(table.split("\n").filter((row) => row.startsWith("|"))).toEqual([
+			"| Model | Arm | Place | Pass | Cost | Prompt tokens | Read calls | Edit calls | Refused edits | Stale-view edits | Stale refused | Stale named |",
+			"|---|---|---|---|---|---|---|---|---|---|---|---|",
+			"| m | stock | all | 3/4 | $0.2500 Δ0.1000 | 5000 Δ1000 | 2.0 Δ0.0 | 1.5 Δ1.0 | 0.50 Δ1.00 | 0.75 Δ0.50 | 0.25 Δ0.50 | 0.25 Δ0.50 |",
+			"| m | stock | 1 | 2/2 | $0.1000 Δ0.0000 | 2000 Δ0 | 3.0 Δ2.0 | 1.0 Δ0.0 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 | 0.00 Δ0.00 |",
+			"| m | stock | 2 | 1/2 | $0.4000 Δ0.2000 | 8000 Δ2000 | 1.0 Δ2.0 | 2.0 Δ2.0 | 1.00 Δ2.00 | 1.50 Δ1.00 | 0.50 Δ1.00 | 0.50 Δ1.00 |",
+			"| m | extension | all | 1/1 | $0.2000 | 500 | 2.0 | 1.0 | 0.00 | 0.00 | 0.00 | 0.00 |",
+			"| m | extension | 1 | 1/1 | $0.2000 | 500 | 2.0 | 1.0 | 0.00 | 0.00 | 0.00 | 0.00 |",
+			"| m2 | stock | all | 1/1 | $0.4000 | 500 | 2.0 | 1.0 | 0.00 | 0.00 | 0.00 | 0.00 |",
+			"| m2 | stock | 1 | 1/1 | $0.4000 | 500 | 2.0 | 1.0 | 0.00 | 0.00 | 0.00 | 0.00 |",
+		]);
+		expect(summary([run({})])).not.toContain("By place");
+	});
+
 	it("dates the summary line with the run's start day in UTC", () => {
 		// 02:12 UTC is the previous day in New York, so a local-date summary fails here on any machine.
 		const zone = process.env.TZ;

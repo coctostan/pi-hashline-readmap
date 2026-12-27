@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { scoreSession, summarizeCorpus } from "../scripts/bench/confusion.mjs";
+import { scoreSession, scoreStaleEdits, summarizeCorpus } from "../scripts/bench/confusion.mjs";
 
 const fixtures = new URL("./fixtures/bench/", import.meta.url).pathname;
 const corpusFile = (dir: string, name: string) => readFileSync(join(fixtures, "corpus", dir, name), "utf8");
@@ -174,6 +176,90 @@ describe("scoreSession", () => {
 	});
 });
 
+describe("scoreStaleEdits", () => {
+	const calls = (...blocks: [id: string, name: string, args: Record<string, unknown>][]) => ({
+		type: "message_end", message: { role: "assistant", content: blocks.map(([id, name, args]) => ({ type: "toolCall", id, name, arguments: args })) },
+	});
+	const answered = (id: string, text = "ok", isError = false) => ({ type: "message_end", message: { role: "toolResult", toolCallId: id, content: [{ type: "text", text }], isError } });
+	const fix = (...events: unknown[]) => lines([{ type: "session", cwd: "/repo" }, ...events]);
+	const moved = (...changed: string[]) => ({ type: "workspace_moved", changed });
+	const readA = fix(calls(["r1", "read", { path: "src/a.ts" }]), answered("r1"));
+
+	it("counts an edit of a file that a move changed since the session last read it, refused, landed or cut off", () => {
+		const edit = (...result: unknown[]) => fix(moved("src/a.ts"), calls(["e1", "edit", { file_path: "/repo/src/a.ts" }]), ...result);
+		const stale = { path: "src/a.ts", named: false };
+		expect(scoreStaleEdits([readA, edit(answered("e1", "Could not find the exact text", true))])).toEqual([[], [{ ...stale, outcome: "refused" }]]);
+		expect(scoreStaleEdits([readA, edit(answered("e1"))])).toEqual([[], [{ ...stale, outcome: "landed" }]]);
+		expect(scoreStaleEdits([readA, edit()])).toEqual([[], [{ ...stale, outcome: null }]]);
+	});
+
+	it("counts none for a file the move left alone, or one the session never read, edited or wrote", () => {
+		const edits = [calls(["e1", "edit", { path: "src/a.ts" }], ["e2", "edit", { path: "src/b.ts" }]), answered("e1"), answered("e2")];
+		expect(scoreStaleEdits([readA, fix(moved("src/b.ts"), ...edits)])).toEqual([[], []]);
+		// no move at all, as in every other task set
+		expect(scoreStaleEdits([fix(...edits)])).toEqual([[]]);
+	});
+
+	it.each(["read", "edit", "write"])("takes a %s that landed for a look at the file, before the move and after it, and a refused one for none", (tool) => {
+		const look = (id: string, isError = false) => [calls([id, tool, { path: "src/a.ts" }]), answered(id, "text", isError)];
+		const edit = [calls(["e9", "edit", { path: "src/a.ts" }]), answered("e9")];
+		const last = (...streams: string[]) => scoreStaleEdits(streams).at(-1)!.filter((_edit, i, all) => i === all.length - 1).map(({ outcome }) => outcome);
+		expect(last(fix(...look("l1")), fix(moved("src/a.ts"), ...edit))).toEqual(["landed"]);
+		expect(last(fix(...look("l1", true)), fix(moved("src/a.ts"), ...edit))).toEqual([]);
+		// after the move, the first edit is itself stale; the one after it is what the look decides
+		const after = (isError: boolean) => scoreStaleEdits([readA, fix(moved("src/a.ts"), ...look("l2", isError), ...edit)])[1].filter(({ outcome }) => outcome === "landed");
+		expect(after(true)).toHaveLength(1);
+		expect(after(false)).toHaveLength(tool === "edit" ? 1 : 0);
+	});
+
+	it("knows a file by each spelling the tools take: absolute, relative, from ~ or as a file URL", () => {
+		const home = homedir();
+		const at = (cwd: string, ...events: unknown[]) => lines([{ type: "session", cwd }, ...events]);
+		const inHome = (path: string) => scoreStaleEdits([
+			at(home, calls(["r1", "read", { path }]), answered("r1")),
+			at(home, moved("src/a.ts"), calls(["e1", "edit", { path: "src/a.ts" }]), answered("e1")),
+		])[1];
+		for (const path of [join(home, "src/a.ts"), "./src/a.ts", "~/src/a.ts", pathToFileURL(join(home, "src/a.ts")).href]) expect(inHome(path), path).toHaveLength(1);
+		// a malformed URL, which the tools refuse, names no file
+		expect(inHome("file://%")).toEqual([]);
+	});
+
+	it("judges an edit by what the session had seen when it was sent, so one beside its read still counts", () => {
+		const together = fix(moved("src/a.ts"), calls(["r2", "read", { path: "src/a.ts" }], ["e1", "edit", { path: "src/a.ts" }]), answered("r2"), answered("e1"));
+		expect(scoreStaleEdits([readA, together])[1]).toHaveLength(1);
+	});
+
+	it("keeps a file outdated through later moves that leave it alone, in fixes that don't touch it", () => {
+		const later = fix(moved("src/b.ts"), calls(["e1", "edit", { path: "src/a.ts" }]), answered("e1"));
+		expect(scoreStaleEdits([readA, fix(moved("src/a.ts")), later])).toEqual([[], [], [{ path: "src/a.ts", outcome: "landed", named: false }]]);
+	});
+
+	it("says whether another call named the file since the move, as a search or bash does", () => {
+		const after = (...events: unknown[]) => scoreStaleEdits([readA, fix(moved("src/a.ts"), ...events, calls(["e1", "edit", { path: "src/a.ts" }]), answered("e1"))])[1].map(({ named }) => named);
+		expect(after(calls(["b1", "bash", { command: "cat src/a.ts" }]), answered("b1", "code"))).toEqual([true]);
+		expect(after(calls(["b1", "bash", { command: "rg -n x" }]), answered("b1", "src/a.ts:3:x"))).toEqual([true]);
+		// grep prints paths from its own path argument
+		expect(after(calls(["g1", "grep", { pattern: "x", path: "src" }]), answered("g1", "a.ts:>>3:abc|x"))).toEqual([true]);
+		// a grep of the file alone shows its matches, not the file: named, and still outdated
+		expect(after(calls(["g1", "grep", { pattern: "x", path: "src/a.ts" }]), answered("g1", "3:abc|x"))).toEqual([true]);
+		expect(after(calls(["b1", "bash", { command: "rg -n x" }]), answered("b1", "lib/src/a.ts:3:x"))).toEqual([false]);
+		// a later move that changes the file again outdates what the call showed; one that leaves it alone doesn't
+		const cat = fix(moved("src/a.ts"), calls(["b1", "bash", { command: "cat src/a.ts" }]), answered("b1"));
+		const later = (changed: string) => scoreStaleEdits([readA, cat, fix(moved(changed), calls(["e1", "edit", { path: "src/a.ts" }]), answered("e1"))])[2].map(({ named }) => named);
+		expect(later("src/a.ts")).toEqual([false]);
+		expect(later("src/b.ts")).toEqual([true]);
+		// before the move, or not answered yet, it shows nothing of the file as it now is
+		const named = fix(calls(["r1", "read", { path: "src/a.ts" }]), answered("r1"), calls(["b1", "bash", { command: "cat src/a.ts" }]), answered("b1"));
+		const beside = fix(moved("src/a.ts"), calls(["b2", "bash", { command: "cat src/a.ts" }], ["e1", "edit", { path: "src/a.ts" }]), answered("b2"), answered("e1"));
+		expect(scoreStaleEdits([named, beside])[1]).toMatchObject([{ named: false }]);
+	});
+
+	it("counts the edits a codemode script makes", () => {
+		const nested = { parentToolCallId: "c1", toolCallId: "n1", toolName: "edit" };
+		const script = [{ type: "tool_execution_start", ...nested, args: { path: "src/a.ts" } }, { type: "tool_execution_end", ...nested, result: { content: [{ type: "text", text: "no" }] }, isError: true }];
+		expect(scoreStaleEdits([readA, fix(moved("src/a.ts"), calls(["c1", "codemode", { code: "" }]), ...script)])[1]).toEqual([{ path: "src/a.ts", outcome: "refused", named: false }]);
+	});
+});
 describe("summarizeCorpus", () => {
 	it("totals the per-tool counts and signals, counting a forked session's copied calls once", () => {
 		const summary = summarizeCorpus([main, fork, legacy].map(scoreSession));
