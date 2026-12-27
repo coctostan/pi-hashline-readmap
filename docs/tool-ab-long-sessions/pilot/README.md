@@ -1,6 +1,6 @@
 # Pilot, 2026-12-27
 
-The pilot of slice 4 (Pilot shows whether it tells) of long-sessions (Long sessions show whether Hashline helps): one session makes eight past fixes in a row while the code moves on between them. Two sessions, Pi's own tools (`pi-codemode`) against Hashline's (`hashline-codemode`), Opus 5.6 and Sonnet 5.6 at `high` thinking, each once. It was run to see whether the full run could tell the two apart, and what it would cost. One session a cell compares no setups.
+The pilot of slice 4 (Pilot shows whether it tells) of long-sessions (Long sessions show whether Hashline helps): one session makes eight past fixes in a row while the code moves on between them. Two sessions, Pi's own tools (`pi-codemode`) against Hashline's (`hashline-codemode`), Opus 5.6 and Sonnet 5.6 at `high` thinking, each once, summarized in [Tool cost](../../tool-cost.md#long-sessions-2026-12-27). It was run to see whether the full run could tell the two apart, and what it would cost. One session a cell compares no setups.
 
 ```sh
 caffeinate -is node scripts/bench/tool-ab.mjs \

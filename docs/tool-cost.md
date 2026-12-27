@@ -152,7 +152,7 @@ Bounds:
 - Edit failures see only `edit` calls: a `write` that replaces a file and an edit through bash are not counted, and Hashline's `replace_symbol` naming a missing symbol counts as `arguments`, since it shares `invalid-edit-variant`. A read counts toward a file when its `path` names it, whatever range it read; an edit call with no result, as at a timeout, counts as neither landed nor refused.
 - A run can cost more than any before it, so the total can pass the cap by that excess per run in flight.
 - A model can still reach this checkout by a path it guesses or finds outside the prompt; the pilot's escape (below) came through the host's docs path, before the host moved out. A run after which the checkout's tree differs (what git tracks or would add, `--out` excluded) is recorded failed as `checkout-changed`, and no run launches after it; runs in flight finish and are compared too. Ignored paths, such as `node_modules` and `tmp`, are not compared.
-- Each run has a `TMPDIR` of its own, and every prompt ends by naming it, since runs side by side that wrote the same `/tmp` names read each other's files (found 2026-12-25; of the runs recorded below, only hashline-worth's had both). The files a run leaves there, such as the full outputs its trace names, are kept beside the trace. A model may still write to `/tmp`.
+- Each run has a `TMPDIR` of its own, and every prompt ends by naming it, since runs side by side that wrote the same `/tmp` names read each other's files (found 2026-12-25; of the runs recorded below, only those of 2026-12-26 and 2026-12-27 had both). The files a run leaves there, such as the full outputs its trace names, are kept beside the trace. A model may still write to `/tmp`.
 
 ### Live drive, 2026-11-05
 
@@ -505,3 +505,81 @@ From `traces.md` and the traces:
 - The Mac went into a light sleep twice, 89 seconds in all, in the first repeat. The five runs in flight, all on `own-edits-keep-anchors`, went on through it and passed.
 
 Bounds: the `real-fix` tasks are fixes of this extension, in one TypeScript repo, and each is judged by the tests its fix shipped with. An extension arm runs with those fixes in (§ A/B arms). Costs are Pi's price list times the tokens reported, with the prompt cache written for an hour at twice the input price, as the owner's shell sets it. One thinking level, one prompt a run, no long sessions. Haiku costs so little that its ratios are fractions of a cent.
+
+## Long sessions, 2026-12-27
+
+The pilot of long-sessions (Long sessions show whether Hashline helps), for the owner to decide on: Pi's own tools against Hashline's when one session makes eight past fixes in a row and the code moves on between them. It recommends nothing. Its artifacts and what the traces show are in [`docs/tool-ab-long-sessions/pilot/`](https://github.com/coctostan/pi-hashline-readmap/blob/main/docs/tool-ab-long-sessions/pilot/README.md):
+
+```sh
+caffeinate -is node scripts/bench/tool-ab.mjs \
+  --models anthropic-cc/claude-opus-5-6,anthropic-cc/claude-sonnet-5-6 \
+  --arms pi-codemode,hashline-codemode --tasks long-session \
+  --repeat 1 --thinking high --timeout 1800 --concurrency 3 --max-cost 80 \
+  --provider-extension ~/.cache/pi-hashline-readmap/bench-providers/pi-claude-header/src/index.ts \
+  --out tmp/bench-results/long-sessions-pilot
+```
+
+Pi 1.11.0 from the bench-host cache, extension at `ec078a21` and `pi-claude-header` at `80b98d0c`, neither with uncommitted changes, `high` thinking: 2 sessions of 8 fixes × 2 models × 2 arms, each once, 8 sessions in 2 hours 18 minutes, $53.98 by its `run.json`, none skipped. **No fix failed:** 64 of 64 passed. No run timed out, met a provider error, reached the answer or changed the checkout.
+
+**No full run followed.** Two more repeats would have cost about $108, $162 in all. With every fix passed in both arms, they could have shown a gap in cost, but hardly one in passes. The owner, asked on 2026-12-27, chose neither them nor a harder session, so the pilot is the recorded run.
+
+### Results
+
+Mean per fix, from `summary.md`; with one repeat there is no Δ:
+
+| model | arm | passed | input tokens | output tokens | cost | wall s | read calls | edit calls | refused edits | stale-view edits |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| opus-5-6 | pi-codemode | 16/16 | 1569793 | 13557 | $1.0174 | 237.3 | 0.3 | 0.3 | 0.00 | 0.00 |
+| opus-5-6 | hashline-codemode | 16/16 | 1927487 | 14318 | $1.1739 | 256.6 | 13.0 | 16.1 | 0.00 | 0.00 |
+| sonnet-5-6 | pi-codemode | 16/16 | 2068929 | 16807 | $0.5823 | 273.1 | 0.0 | 0.4 | 0.00 | 0.00 |
+| sonnet-5-6 | hashline-codemode | 16/16 | 2336784 | 15290 | $0.6001 | 232.2 | 9.7 | 7.2 | 0.13 | 0.44 |
+
+A stale-view edit is an `edit` call of a file that a move between fixes changed after the session last read, edited or wrote it with those tools (§ A/B arms). There were 7, all Sonnet's with Hashline: 6 landed and 1 was refused. In 5 of the 7, the refused one among them, another call, such as a grep or bash, had named the file since the move, so the model may have seen it as it now was. **Without those 5, 2 are left.**
+
+**The stale-view count misses edits made through bash**, and Pi's arm made nearly all of its edits there: it called `edit` 12 times in 32 fixes, 11 of them in a session's first fix, where Hashline's arm called it 372 times. So Pi's zeros don't say that it never edited on an outdated view. Hashline's count can run high, too: a retry after a refused stale edit counts again, as one of those whose file had been named, though Hashline's refusal shows the current lines, which Pi's doesn't. Here none did, since Sonnet read the file after its one refusal.
+
+### By place in the session
+
+Both sessions together, mean per fix, from `summary.md`. Each place holds two fixes, others than the next place's, so a row shows the fixes' own differences as much as the session's length. Prompt tokens are the size of a fix's first model request.
+
+| figure | model | arm | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| prompt tokens | opus-5-6 | pi-codemode | 3474 | 134073 | 180198 | 222294 | 273413 | 324140 | 381618 | 423570 |
+| prompt tokens | opus-5-6 | hashline-codemode | 7259 | 166648 | 222406 | 265192 | 319597 | 388195 | 442270 | 490250 |
+| prompt tokens | sonnet-5-6 | pi-codemode | 3477 | 123815 | 160722 | 207547 | 257727 | 313846 | 364058 | 403249 |
+| prompt tokens | sonnet-5-6 | hashline-codemode | 7263 | 113751 | 160743 | 202533 | 254425 | 325174 | 374553 | 415289 |
+| cost | opus-5-6 | pi-codemode | $1.7637 | $0.8080 | $0.7528 | $1.0535 | $1.0689 | $1.1976 | $0.9089 | $0.5858 |
+| cost | opus-5-6 | hashline-codemode | $2.0666 | $0.9190 | $0.7320 | $1.1531 | $1.4211 | $1.2484 | $1.0160 | $0.8352 |
+| cost | sonnet-5-6 | pi-codemode | $0.7986 | $0.3812 | $0.4796 | $0.6750 | $0.6955 | $0.5707 | $0.6277 | $0.4303 |
+| cost | sonnet-5-6 | hashline-codemode | $0.6492 | $0.4901 | $0.4389 | $0.6340 | $0.8638 | $0.6579 | $0.6215 | $0.4454 |
+| read calls | opus-5-6 | pi-codemode | 2.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| read calls | opus-5-6 | hashline-codemode | 33.0 | 7.0 | 10.0 | 14.0 | 12.5 | 11.0 | 11.0 | 5.5 |
+| read calls | sonnet-5-6 | pi-codemode | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| read calls | sonnet-5-6 | hashline-codemode | 16.0 | 7.5 | 6.5 | 6.5 | 15.5 | 11.0 | 9.5 | 5.0 |
+| edit calls | opus-5-6 | pi-codemode | 2.5 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| edit calls | opus-5-6 | hashline-codemode | 30.5 | 14.0 | 7.0 | 20.0 | 14.0 | 24.0 | 13.5 | 5.5 |
+| edit calls | sonnet-5-6 | pi-codemode | 3.0 | 0.0 | 0.0 | 0.5 | 0.0 | 0.0 | 0.0 | 0.0 |
+| edit calls | sonnet-5-6 | hashline-codemode | 9.5 | 4.0 | 4.0 | 7.5 | 11.5 | 9.0 | 8.0 | 4.0 |
+| refused edits | sonnet-5-6 | hashline-codemode | 0.50 | 0.00 | 0.00 | 0.00 | 0.00 | 0.50 | 0.00 | 0.00 |
+| stale-view edits | sonnet-5-6 | hashline-codemode | 0.00 | 0.00 | 1.00 | 0.50 | 0.50 | 0.50 | 0.50 | 0.50 |
+| of those, file named since | sonnet-5-6 | hashline-codemode | 0.00 | 0.00 | 1.00 | 0.00 | 0.00 | 0.50 | 0.50 | 0.50 |
+
+Passes were 2 of 2 at every place in all four rows of the first table. Refused and stale-view edits were 0 at every place in the three that the last rows leave out. The two refused edits were one with wrong arguments, in a first fix, and the stale one, in a sixth, whose old text the move had taken out.
+
+### How large a gap one run of each session can show
+
+A session's eight fixes share one conversation, so they aren't independent, and each session ran once. That leaves two costs to compare per model, from `results.jsonl`:
+
+| model | session | pi-codemode | hashline-codemode | ratio |
+|---|---|---:|---:|---:|
+| opus-5-6 | older-fixes | $9.49 | $11.16 | 1.18 |
+| opus-5-6 | newer-fixes | $6.79 | $7.62 | 1.12 |
+| sonnet-5-6 | older-fixes | $4.96 | $5.04 | 1.02 |
+| sonnet-5-6 | newer-fixes | $4.36 | $4.56 | 1.05 |
+
+- **Cost:** Hashline's over Pi's, paired by session, with a 95% interval over the 2 sessions, is 1.15 (0.85 to 1.56) on Opus and 1.03 (0.87 to 1.23) on Sonnet. Both intervals hold 1, no gap. A gap had to pass about 35% on Opus and 19% on Sonnet to show. Two ratios fix an interval poorly: had they landed closer or further apart by chance, it would be much narrower or wider.
+- **Passes:** none can be seen where every fix passed. 16 of 16 still allows a true failure rate of 17% if every fix stands alone, or 78% if a session's eight always pass or fail together.
+- **Refused and stale-view edits:** no interval. One model in one arm made all of them, 2 and 7, and the other arm hardly called `edit`.
+- **By place:** no interval. A cell is two fixes.
+
+Bounds: as in the run above, the tasks are fixes of this extension, in one TypeScript repo, each judged by the tests its fix shipped with; an extension arm runs with those fixes in (§ A/B arms); and costs are Pi's price list times the tokens reported, with the prompt cache written for an hour. `find-odd-names` and `own-edits-keep-anchors` ran with the wording of 2026-12-27, so they don't compare with that run's. Two sessions, two models, one thinking level, one run each, and no session was compacted. The files moved only between fixes, never in the middle of one, and each move put the next fix's starting tree in place of whatever the model had left.
