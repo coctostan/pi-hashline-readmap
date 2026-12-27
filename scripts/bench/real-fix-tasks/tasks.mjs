@@ -10,6 +10,7 @@
 
 const EVERY_PROMPT = "Make this change in this repository. Tests you can't see will check it, so keep the names and parameters of what the code already exports. Every dependency needed is installed: `npm test -- tests/<file>.test.ts` runs one test file. Many tests outside your change already fail here, so leave those. A test that expects the old behaviour may need updating.";
 
+/** The newest fix first. */
 const tasks = [
 	{
 		id: "find-odd-names",
@@ -121,3 +122,11 @@ const tasks = [
 
 /** Each task with the lines every prompt ends in. */
 export const REAL_FIX_TASKS = tasks.map((task) => ({ ...task, prompt: `${task.prompt}\n\n${EVERY_PROMPT}` }));
+
+const oldestFirst = REAL_FIX_TASKS.toReversed();
+
+/** The same fixes as sessions of eight, in the order they were made; longSessionTask in tool-ab.mjs runs them. */
+export const LONG_SESSIONS = [
+	{ id: "older-fixes", fixes: oldestFirst.slice(0, 8) },
+	{ id: "newer-fixes", fixes: oldestFirst.slice(8) },
+];

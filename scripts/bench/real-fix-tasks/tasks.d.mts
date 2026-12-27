@@ -7,3 +7,9 @@ export interface RealFixTask {
   prompt: string;
 }
 export const REAL_FIX_TASKS: RealFixTask[];
+export interface LongSession {
+  id: string;
+  /** In the order they were made. */
+  fixes: RealFixTask[];
+}
+export const LONG_SESSIONS: LongSession[];
