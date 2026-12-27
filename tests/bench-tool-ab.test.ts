@@ -146,6 +146,7 @@ describe("scoreRun", () => {
 			turns: 0,
 			tokens: 365,
 			inputTokens: 350,
+			promptTokens: 150,
 			cost: expect.closeTo(0.03, 10),
 			models: ["p/m"],
 			errors: [],
@@ -271,7 +272,7 @@ describe("answerCall", () => {
 
 const run = (overrides: Partial<RunResult>): RunResult => ({
 	set: "locate", task: "t1", arm: "stock", model: "m", attempt: 1, pass: true, failure: null, diffs: [], durationMs: 1000,
-	toolCalls: { read: 2 }, toolErrors: 0, turns: 1, tokens: 1100, inputTokens: 1000, cost: 0.01, models: ["m"], errors: [],
+	toolCalls: { read: 2 }, toolErrors: 0, turns: 1, tokens: 1100, inputTokens: 1000, promptTokens: 500, cost: 0.01, models: ["m"], errors: [],
 	confusion: { errors: 0, rejected: 0, redundant: 0, wrongTool: 0, callsBeforeTouch: 2, edits: 1, editFailures: { anchor: 0, text: 0, arguments: 0, other: 0 }, callsPerLandedEdit: 1, readsBeforeEdit: 1 },
 	...overrides,
 });
@@ -564,7 +565,7 @@ describe("guardedWorker", () => {
 			const run = async (job: number) => {
 				launched.push(job);
 				if (job === 1) writeFileSync(join(repo, "src/a.ts"), "escaped\n");
-				return { job, cost: 0.01, pass: true, failure: null };
+				return [{ job, cost: 0.01, pass: true, failure: null }];
 			};
 			const worker = guardedWorker(run, (result) => recorded.push(result), { repo, exclude: [] });
 			await expect(runJobs([0, 1, 2, 3], { concurrency: 1, maxCost: 1, spent: 0, maxRunCost: null }, worker)).rejects.toThrow(/checkout .* changed/);
@@ -578,13 +579,29 @@ describe("guardedWorker", () => {
 		}
 	});
 
+	it("returns the cost of all a job's results, and fails each when the checkout changed", async () => {
+		const repo = gitRepo({ "src/a.ts": "a\n" });
+		try {
+			const recorded: Array<{ pass: boolean; failure: string | null }> = [];
+			const worker = guardedWorker(async (escape: boolean) => {
+				if (escape) writeFileSync(join(repo, "src/a.ts"), "escaped\n");
+				return [{ cost: 1, pass: true, failure: null }, { cost: 2, pass: false, failure: "check" }];
+			}, (result) => recorded.push(result), { repo, exclude: [] });
+			expect(await worker(false)).toEqual({ cost: 3 });
+			await expect(worker(true)).rejects.toThrow(/checkout .* changed/);
+			expect(recorded.map(({ pass, failure }) => [pass, failure])).toEqual([[true, null], [false, "check"], [false, "checkout-changed"], [false, "checkout-changed"]]);
+		} finally {
+			rmSync(repo, { recursive: true, force: true });
+		}
+	});
+
 	it("records a run that reached the answer as that, though it also changed the checkout, and still stops", async () => {
 		const repo = gitRepo({ "src/a.ts": "a\n" });
 		try {
 			const recorded: Array<{ pass: boolean; failure: string | null }> = [];
 			const worker = guardedWorker(async (_job: number) => {
 				writeFileSync(join(repo, "src/a.ts"), "escaped\n");
-				return { cost: 0.01, pass: false, failure: "answer-reached" };
+				return [{ cost: 0.01, pass: false, failure: "answer-reached" }];
 			}, (result) => recorded.push(result), { repo, exclude: [] });
 			await expect(worker(0)).rejects.toThrow(/checkout .* changed/);
 			expect(recorded).toEqual([{ cost: 0.01, pass: false, failure: "answer-reached" }]);

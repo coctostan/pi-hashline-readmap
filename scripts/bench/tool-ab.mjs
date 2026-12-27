@@ -33,7 +33,9 @@
  * committed into a fresh git repo and scored by its checker in a child process; past fixes of this
  * repo (scripts/bench/real-fix-tasks), each on the tree before the fix, scored by the fix's own
  * tests, which arrive once the model is done; edits to a file that a command rewrites between them
- * (scripts/bench/changing-file-tasks), scored byte-exact; and an Explicit Edit control
+ * (scripts/bench/changing-file-tasks), scored byte-exact; long sessions (long-sessions (Long sessions show
+ * whether Hashline helps)), eight of the past fixes in a row in one Pi process, each judged before the
+ * next is asked for, the workspace moved to the next fix's starting tree between them; and an Explicit Edit control
  * (scripts/bench/explicit-edit.mjs), scored byte-exact. Each task and model runs every arm back to
  * back, the arm order rotating; every first repeat runs before any second.
  *
@@ -44,18 +46,21 @@
  *   node scripts/bench/tool-ab.mjs --models openai-codex/gpt-6-luna --max-cost 1
  *   node scripts/bench/tool-ab.mjs --models openai-codex/gpt-6-luna --tasks ansi-cursor-codes --repeat 2 --max-cost 0.5
  *
+ * A long session is one run of the schedule and the cap, and writes one result line per fix.
+ *
  * Options:
  *   --models LIST        Comma-separated Pi models (required)
  *   --max-cost USD       Spending cap for the whole run, resumed runs included (required)
  *   --arms LIST          Comma-separated arms (default: all)
  *   --tasks IDS          Comma-separated task ids from any set, or the names `locate` (every locate
- *                        task), `real-fix` (every past fix), `changing-file` (every file that
- *                        changes midway) and `edit-sample` (one Explicit Edit task per family,
- *                        as explicit-edit.mjs --sample 1 picks) (default: every locate task and
+ *                        task), `real-fix` (every past fix), `long-session` (both sessions of
+ *                        eight), `changing-file` (every file that changes midway) and
+ *                        `edit-sample` (one Explicit Edit task per family, as
+ *                        explicit-edit.mjs --sample 1 picks) (default: every locate task and
  *                        the Explicit Edit control tasks)
  *   --repeat N           Runs of every (task, model, arm) (default: 2)
  *   --concurrency N      Parallel Pi processes (default: 2)
- *   --timeout S          Seconds per run (default: 300)
+ *   --timeout S          Seconds per run, in a long session per fix (default: 300)
  *   --thinking LEVEL     Pi thinking level (default: off)
  *   --out DIR            Results directory (default: tmp/bench-results/tool-ab-<timestamp>); one
  *                        that holds results needs --resume
@@ -67,8 +72,8 @@
  *   --list               Print the selected task ids and exit
  *
  * Writes DIR/run.json (options, host, each extension's commit, the total spent), DIR/results.jsonl (one line per run),
- * DIR/traces/<model>/<arm>/<task>#<repeat>.jsonl, beside it in <task>#<repeat>.files/ the files the run left in its
- * TMPDIR, such as the full outputs a trace names, and DIR/summary.md.
+ * DIR/traces/<model>/<arm>/<task>#<repeat>.jsonl (a session's: <session>#<repeat>/<place>-<fix>.jsonl), beside it in
+ * <task>#<repeat>.files/ the files the run left in its TMPDIR, such as the full outputs a trace names, and DIR/summary.md.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -82,9 +87,9 @@ import { selectCompatHost } from "../pi-compat-host.mjs";
 import { escapeRegExp, scoreSession } from "./confusion.mjs";
 import { CHANGING_FILE_TASKS } from "./changing-file-tasks/tasks.mjs";
 import { describeByteDiff, ensureBenchCheckout, loadTasks, providerExtensions, readTree, selectTasks as sampleEditTasks, verifyTree, writeTree } from "./explicit-edit.mjs";
-import { runPi, summarizeEvents } from "./lib.mjs";
+import { runPi, startPi, summarizeEvents } from "./lib.mjs";
 import { extractSnapshot, SNAPSHOT, TASKS } from "./locate-tasks/tasks.mjs";
-import { REAL_FIX_TASKS } from "./real-fix-tasks/tasks.mjs";
+import { LONG_SESSIONS, REAL_FIX_TASKS } from "./real-fix-tasks/tasks.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const CHECK_SCRIPT = join(REPO, "scripts/bench/locate-tasks/check.mjs");
@@ -135,13 +140,13 @@ function runCheck(args, timeoutMs, options = {}) {
 
 const checkExited = (what, { code, stderr }) => `${what} exited ${code}: ${stderr.trim().split("\n").at(-1) ?? ""}`.slice(0, 300);
 
-/** Commit a workspace into a fresh repo, so git works as in a real checkout. */
+/** Commit a workspace, into a fresh repo when it has none, so git works as in a real checkout. */
 function commitWorkspace(dir, message) {
 	// No auto-maintenance: commit would detach a repack that writes into the workspace while runOne removes it (ENOTEMPTY).
 	const git = (...args) => execFileSync("git", ["-c", "user.name=bench", "-c", "user.email=bench@localhost", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", ...args], { cwd: dir, stdio: "ignore" });
 	git("init", "--quiet");
 	git("add", "-A");
-	git("commit", "--quiet", "--no-verify", "-m", message);
+	git("commit", "--quiet", "--no-verify", "--allow-empty", "-m", message);
 }
 
 /** A locate task on the snapshot, checked in a child process. */
@@ -211,6 +216,31 @@ export function realFixTask(task, modules = realpathSync(join(REPO, "node_module
 	};
 }
 
+const MERGED_PROMPT = "Your last change has been reviewed and merged with other work, and this checkout is now at the result. Here is the next change.";
+
+/**
+ * Past fixes for one session, each a `realFixTask` whose `prepare`, from the second on, moves the workspace there
+ * from where the fix before it left it: only its git history stays, with the move as one commit.
+ */
+export function longSessionTask({ id, fixes }, modules) {
+	return {
+		set: "long-session",
+		id,
+		fixes: fixes.map((fix, i) => {
+			const task = realFixTask(fix, modules);
+			if (i === 0) return task;
+			return {
+				...task,
+				prompt: `${MERGED_PROMPT}\n\n${task.prompt}`,
+				prepare: async (dir) => {
+					for (const name of readdirSync(dir)) if (name !== ".git") await rm(join(dir, name), { recursive: true, force: true, maxRetries: 3 });
+					await task.prepare(dir);
+				},
+			};
+		}),
+	};
+}
+
 /** A file that a command rewrites midway: its folder's start tree, which must end with the files of its expected tree and no other change. */
 export function changingFileTask(task) {
 	const tree = (name) => join(REPO, "scripts/bench/changing-file-tasks", task.id, name);
@@ -249,7 +279,7 @@ function editTask(task) {
 
 async function selectTasks(opts) {
 	const locate = TASKS.map(locateTask);
-	const own = [...locate, ...REAL_FIX_TASKS.map((task) => realFixTask(task)), ...CHANGING_FILE_TASKS.map(changingFileTask)];
+	const own = [...locate, ...REAL_FIX_TASKS.map((task) => realFixTask(task)), ...LONG_SESSIONS.map((session) => longSessionTask(session)), ...CHANGING_FILE_TASKS.map(changingFileTask)];
 	const wanted = opts.tasks ?? [...locate.map((task) => task.id), ...DEFAULT_EDIT_TASKS];
 	const needsEdit = wanted.some((id) => !own.some((task) => task.id === id || task.set === id));
 	const benchCommit = needsEdit ? ensureBenchCheckout(opts.benchDir) : null;
@@ -370,7 +400,7 @@ export function answerCall(stdout, { repo, home } = { repo: REPO, home: homedir(
 	return null;
 }
 
-const SETS = ["locate", "real-fix", "changing-file", "edit"];
+const SETS = ["locate", "real-fix", "long-session", "changing-file", "edit"];
 /** Each metric of one run; null leaves the run out of that metric. */
 const METRICS = {
 	pass: (run) => Number(run.pass),
@@ -487,7 +517,7 @@ export function formatSummary({ rows, results, meta }) {
 		`# Tool arms A/B — ${meta.models.join(", ")}`,
 		"",
 		`Pi ${meta.hostVersion} on ${meta.startedAt.slice(0, 10)}; arms ${meta.arms.join(", ")}; ${meta.repeat} repeat(s); spent $${meta.spent.toFixed(4)} of $${meta.maxCost}${meta.skipped ? `; ${meta.skipped} runs skipped at the cap` : ""}.`,
-		"Each cell is the mean per run; Δ is the spread, the largest minus the smallest per-repeat mean. Wall time runs from Pi's launch to its exit. Errors include rejected calls; calls before touch counts runs that edited.",
+		"Each cell is the mean per run; Δ is the spread, the largest minus the smallest per-repeat mean. Wall time runs from Pi's launch to its exit. In `long-session` a run is one fix, and its wall time runs from its prompt to the end of its answer. Errors include rejected calls; calls before touch counts runs that edited.",
 		"",
 		`| Set | Model | Arm | Pass | ${headers(COLUMNS)} |`,
 		`|---|---|---|---|${COLUMNS.map(() => "---").join("|")}|`,
@@ -614,70 +644,125 @@ export function checkoutTree(repo, exclude = []) {
 }
 
 /**
- * `run` for each job, its result passed to `record`. A run after which the checkout's tree differs from
- * before the first is recorded failed, as `answer-reached` if it was that, and the worker throws, so `runJobs` launches nothing more.
+ * `run` for each job, each of its results passed to `record`, and their cost in all returned. A run after which the
+ * checkout's tree differs from before the first has every result recorded failed, as `answer-reached` if it was that,
+ * and the worker throws, so `runJobs` launches nothing more.
  */
 export function guardedWorker(run, record, { repo, exclude }) {
 	const before = checkoutTree(repo, exclude);
 	return async (job) => {
-		const result = await run(job);
+		const results = await run(job);
 		const escaped = checkoutTree(repo, exclude) !== before;
-		const failure = result.failure === "answer-reached" ? result.failure : "checkout-changed";
-		const final = escaped ? { ...result, pass: false, failure } : result;
-		record(final);
+		for (const result of results) {
+			const failure = result.failure === "answer-reached" ? result.failure : "checkout-changed";
+			record(escaped ? { ...result, pass: false, failure } : result);
+		}
 		if (escaped) throw new Error(`The checkout ${repo} changed during a run, so no more runs were launched: revert the change, then --resume`);
-		return final;
+		return { cost: totalCost(results) };
 	};
 }
+
+const totalCost = (results) => results.reduce((sum, { cost }) => sum + cost, 0);
 
 /** Ends every prompt: runs side by side that write the same /tmp names read each other's files. */
 const SCRATCH_PROMPT = "Keep any scratch files in `$TMPDIR`, which is yours alone. Other work on this machine shares `/tmp`.";
 
+const isSystemMessage = (line) => {
+	try {
+		const { type, message } = JSON.parse(line);
+		return type === "message_end" && message.role === "system";
+	} catch {
+		return false;
+	}
+};
+
+/**
+ * A job's results: one, or a long session's one per fix.
+ * shortcut: a harness killed inside a session has recorded none of its fixes, so --resume runs it again and its cost
+ * goes uncounted; add up its traces, written as each fix ends, if a run near its cap is cut so.
+ */
 async function runOne({ task, arm, model, attempt }, opts, host) {
 	const workspace = mkdtempSync(join(tmpdir(), "tool-ab-"));
 	const scratch = mkdtempSync(join(tmpdir(), "tool-ab-tmp-"));
-	let keepScratch = false;
-	try {
-		await task.prepare(workspace);
-		const proc = await runPi({
-			cwd: workspace,
-			prompt: `${task.prompt}\n\n${SCRATCH_PROMPT}`,
-			model,
-			thinking: opts.thinking,
-			extensions: [...providerExtensions(model, opts.providerExtensions), ...arm.builtins.map((name) => `builtin:${name}`), ...(arm.extension ? [join(REPO, "index.ts")] : [])],
-			excludeTools: arm.exclude,
-			tools: arm.tools,
-			// Empty unless the arm names it, so a PI_HASHLINE_BUILTIN where the harness runs changes no arm.
-			env: { PI_HASHLINE_BUILTIN: "", ...arm.env, TMPDIR: scratch },
-			cli: host.cli,
-			timeoutMs: opts.timeout * 1000,
-		});
-		const traceDir = join(opts.out, "traces", model.replace(/[^\w.-]+/g, "_"), arm.name);
-		mkdirSync(traceDir, { recursive: true });
-		writeFileSync(join(traceDir, `${task.id}#${attempt}.jsonl`), proc.stdout + (proc.stderr ? `\n${JSON.stringify({ type: "stderr", text: proc.stderr })}\n` : ""));
-		// Pi saves each output it cuts in TMPDIR and the trace names that file; folders there are test suites' own.
-		const keptDir = join(traceDir, `${task.id}#${attempt}.files`);
-		try {
-			const left = readdirSync(scratch, { withFileTypes: true }).filter((entry) => entry.isFile());
-			if (left.length) mkdirSync(keptDir, { recursive: true });
-			for (const { name } of left) copyFileSync(join(scratch, name), join(keptDir, name));
-		} catch (error) {
-			// The run still counts, and its cost must be recorded.
-			keepScratch = true;
-			console.error(`Files not copied to ${keptDir}, left in ${scratch}: ${error.message}`);
-		}
+	const traces = join(opts.out, "traces", model.replace(/[^\w.-]+/g, "_"), arm.name);
+	const name = `${task.id}#${attempt}`;
+	const timeoutMs = opts.timeout * 1000;
+	const options = {
+		cwd: workspace,
+		model,
+		thinking: opts.thinking,
+		extensions: [...providerExtensions(model, opts.providerExtensions), ...arm.builtins.map((builtin) => `builtin:${builtin}`), ...(arm.extension ? [join(REPO, "index.ts")] : [])],
+		excludeTools: arm.exclude,
+		tools: arm.tools,
+		// Empty unless the arm names it, so a PI_HASHLINE_BUILTIN where the harness runs changes no arm.
+		env: { PI_HASHLINE_BUILTIN: "", ...arm.env, TMPDIR: scratch },
+		cli: host.cli,
+	};
+	let answer = null;
+	const judge = async (step, proc, trace) => {
+		mkdirSync(dirname(trace), { recursive: true });
+		writeFileSync(trace, proc.stdout + (proc.stderr ? `\n${JSON.stringify({ type: "stderr", text: proc.stderr })}\n` : ""));
 		// A check the workspace breaks is a failed run: thrown on, the run's cost would go unrecorded and the batch stop.
-		const diffs = await task.verify(workspace, CHECK_TIMEOUT_MS).catch((error) => [`check threw: ${error.message}`.slice(0, 300)]);
+		const diffs = await step.verify(workspace, CHECK_TIMEOUT_MS).catch((error) => [`check threw: ${error.message}`.slice(0, 300)]);
 		const score = scoreRun(proc.stdout);
 		const wrongModel = score.models.some((m) => m !== model);
-		const answer = answerCall(proc.stdout);
+		// Once a session has seen an answer, its later fixes may use it too.
+		answer ??= answerCall(proc.stdout);
 		const failure = answer ? "answer-reached"
 			: proc.timedOut ? "timeout"
 			: wrongModel ? `model-mismatch ${score.models.join(",")}`
 			: score.errors.length ? `provider-error: ${score.errors[0]}`.slice(0, 300)
 			: proc.code !== 0 ? `exit ${proc.code}: ${proc.stderr.trim().split("\n").at(-1) ?? ""}`.slice(0, 300)
 			: diffs.length ? (task.set === "edit" ? "mismatch" : "check") : null;
-		return { set: task.set, task: task.id, arm: arm.name, model, attempt, pass: failure === null, failure, diffs: answer ? [answer] : diffs.slice(0, 5), durationMs: proc.durationMs, ...score };
+		return { set: task.set, task: step.id, arm: arm.name, model, attempt, pass: failure === null, failure, diffs: answer ? [answer] : diffs.slice(0, 5), durationMs: proc.durationMs, ...score };
+	};
+	const runSession = async () => {
+		const results = [];
+		let pi;
+		// What a fix's own events leave out: the folder, which RPC mode doesn't say, and the tools declared to an earlier fix.
+		let context = `${JSON.stringify({ type: "session", cwd: realpathSync(workspace) })}\n`;
+		try {
+			for (const [i, fix] of task.fixes.entries()) {
+				let proc;
+				try {
+					await fix.prepare(workspace);
+					pi ??= startPi(options);
+					proc = await pi.ask(`${fix.prompt}\n\n${SCRATCH_PROMPT}`, timeoutMs);
+				} catch (error) {
+					// What the model left can break a move, such as a locked git index; the fixes before it still count.
+					if (i === 0) throw error;
+					proc = { code: null, stdout: "", stderr: `the move failed: ${error.message.split("\n")[0]}`, timedOut: false, durationMs: 0 };
+				}
+				const result = await judge(fix, { ...proc, stdout: context + proc.stdout }, join(traces, name, `${i + 1}-${fix.id}.jsonl`));
+				results.push({ ...result, session: task.id, place: i + 1 });
+				context += proc.stdout.split("\n").filter(isSystemMessage).map((line) => `${line}\n`).join("");
+			}
+		} finally {
+			await pi?.close();
+		}
+		return results;
+	};
+	let keepScratch = false;
+	try {
+		let results;
+		if (task.fixes) results = await runSession();
+		else {
+			await task.prepare(workspace);
+			const proc = await runPi({ ...options, prompt: `${task.prompt}\n\n${SCRATCH_PROMPT}`, timeoutMs });
+			results = [await judge(task, proc, join(traces, `${name}.jsonl`))];
+		}
+		// Pi saves each output it cuts in TMPDIR and the trace names that file; folders there are test suites' own.
+		const keptDir = join(traces, `${name}.files`);
+		try {
+			const left = readdirSync(scratch, { withFileTypes: true }).filter((entry) => entry.isFile());
+			if (left.length) mkdirSync(keptDir, { recursive: true });
+			for (const { name: file } of left) copyFileSync(join(scratch, file), join(keptDir, file));
+		} catch (error) {
+			// The run still counts, and its cost must be recorded.
+			keepScratch = true;
+			console.error(`Files not copied to ${keptDir}, left in ${scratch}: ${error.message}`);
+		}
+		return results;
 	} finally {
 		rmSync(workspace, { recursive: true, force: true });
 		if (!keepScratch) rmSync(scratch, { recursive: true, force: true });
@@ -759,8 +844,9 @@ async function main(argv) {
 		? readFileSync(resultsPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line))
 		: [];
 	const results = [...previous];
-	const key = (run) => `${run.model}|${run.arm}|${run.task}|${run.attempt}`;
-	const done = new Set(previous.map(key));
+	// A job's results share its key, a session's by the session.
+	const key = (run) => `${run.model}|${run.arm}|${run.session ?? run.task}|${run.attempt}`;
+	const done = Map.groupBy(previous, key);
 	const jobs = planJobs({ tasks, arms, models: opts.models, repeat: opts.repeat })
 		.filter((job) => !done.has(key({ model: job.model, arm: job.arm.name, task: job.task.id, attempt: job.attempt })));
 	const run = {
@@ -772,20 +858,21 @@ async function main(argv) {
 		startedAt: before?.startedAt ?? new Date().toISOString(),
 	};
 	const writeRun = (extra) => writeFileSync(runPath, JSON.stringify({ ...run, ...extra }, null, 2));
-	const spentBefore = previous.reduce((sum, r) => sum + r.cost, 0);
+	const spentBefore = totalCost(previous);
 	writeRun({ spent: spentBefore });
 	console.error(`${jobs.length} runs: ${tasks.length} tasks × ${opts.models.length} models × ${arms.length} arms × ${opts.repeat}, Pi ${host.version}, cap $${opts.maxCost} → ${opts.out}`);
 	let finished = 0;
+	const expected = jobs.reduce((sum, { task }) => sum + (task.fixes?.length ?? 1), 0);
 	const outcome = await runJobs(jobs, {
 		concurrency: opts.concurrency,
 		maxCost: opts.maxCost,
 		spent: spentBefore,
-		maxRunCost: previous.length ? Math.max(...previous.map((r) => r.cost)) : null,
+		maxRunCost: previous.length ? Math.max(...[...done.values()].map(totalCost)) : null,
 	}, guardedWorker((job) => runOne(job, opts, host), (result) => {
 		results.push(result);
 		appendFileSync(resultsPath, JSON.stringify(result) + "\n");
 		const tools = Object.entries(result.toolCalls).map(([k, v]) => `${k}×${v}`).join(" ");
-		console.error(`[${++finished}/${jobs.length}] ${result.pass ? "PASS" : "FAIL"} ${result.model} ${result.arm.padEnd(15)} ${`${result.task}#${result.attempt}`.padEnd(40)} $${result.cost.toFixed(4)} ${(result.durationMs / 1000).toFixed(0).padStart(4)}s ${tools}${result.pass ? "" : `  ${result.failure}${result.diffs[0] ? ` — ${result.diffs[0]}` : ""}`}`);
+		console.error(`[${++finished}/${expected}] ${result.pass ? "PASS" : "FAIL"} ${result.model} ${result.arm.padEnd(15)} ${`${result.session ? `${result.session}/${result.place} ` : ""}${result.task}#${result.attempt}`.padEnd(40)} $${result.cost.toFixed(4)} ${(result.durationMs / 1000).toFixed(0).padStart(4)}s ${tools}${result.pass ? "" : `  ${result.failure}${result.diffs[0] ? ` — ${result.diffs[0]}` : ""}`}`);
 	}, { repo: REPO, exclude: [opts.out] }));
 	writeRun({ spent: outcome.spent, skipped: outcome.skipped, finishedAt: new Date().toISOString() });
 	const markdown = formatSummary({

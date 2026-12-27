@@ -1,13 +1,13 @@
 import type { ChangingFileTask } from "./changing-file-tasks/tasks.mjs";
 import type { EventSummary } from "./lib.mjs";
 import type { LocateTask } from "./locate-tasks/tasks.mjs";
-import type { RealFixTask } from "./real-fix-tasks/tasks.mjs";
+import type { LongSession, RealFixTask } from "./real-fix-tasks/tasks.mjs";
 
 /** `builtins`: Pi's own extensions to load; `tools`: `--tools` entries added to the defaults; `env`: set over the harness's, PI_HASHLINE_BUILTIN emptied unless named. */
 export interface Arm { name: string; extension: boolean; builtins: string[]; exclude: string[]; tools: string[]; env: Record<string, string> }
 export const ARMS: Arm[];
 
-export type TaskSet = "locate" | "real-fix" | "changing-file" | "edit";
+export type TaskSet = "locate" | "real-fix" | "long-session" | "changing-file" | "edit";
 export interface AbTask {
   set: TaskSet;
   id: string;
@@ -19,6 +19,8 @@ export interface AbTask {
 export function locateTask(task: LocateTask): AbTask;
 /** `modules`: the node_modules to copy into the workspace, by default this checkout's. */
 export function realFixTask(task: RealFixTask, modules?: string): AbTask;
+/** Eight fixes for one Pi process; from the second on, `prepare` moves the workspace on from the fix before. */
+export function longSessionTask(session: LongSession, modules?: string): { set: TaskSet; id: string; fixes: AbTask[] };
 export function changingFileTask(task: ChangingFileTask): AbTask;
 /** A hash of a checkout's uncommitted changes under `paths`, by default what an extension arm loads or scores with; null when none. */
 export function treeChanges(repo: string, paths?: string[]): string | null;
@@ -30,12 +32,12 @@ export function benchHost(
 ): { host: string; version: string; cli: string };
 /** The tree of everything in `repo` that git tracks or would add, outside `exclude`. */
 export function checkoutTree(repo: string, exclude?: string[]): string;
-/** A worker recording each result, failing and throwing on a run after which the checkout's tree changed. */
+/** A worker recording each result of a job, and returning their cost; on a job after which the checkout's tree changed it fails them all and throws. */
 export function guardedWorker<J, R extends { cost: number; pass: boolean; failure: string | null }>(
-  run: (job: J) => Promise<R>,
+  run: (job: J) => Promise<R[]>,
   record: (result: R) => void,
   checkout: { repo: string; exclude: string[] },
-): (job: J) => Promise<R>;
+): (job: J) => Promise<{ cost: number }>;
 
 export interface Job<T> { task: T; model: string; attempt: number; arm: Arm }
 export function planJobs<T>(plan: { tasks: T[]; arms: Arm[]; models: string[]; repeat: number }): Job<T>[];
@@ -68,7 +70,10 @@ export function answerCall(stdout: string, paths?: { repo: string; home: string 
 
 export interface RunResult extends RunScore {
   set: TaskSet;
+  /** In a long session, the fix; `session` then names the session and `place` the fix's place in it, from 1. */
   task: string;
+  session?: string;
+  place?: number;
   arm: string;
   model: string;
   attempt: number;
