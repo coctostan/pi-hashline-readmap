@@ -18,7 +18,7 @@ A recorded run of `scripts/bench/tool-ab.mjs` in which one session makes eight p
 - [ ] The extension itself is unchanged: `git diff --stat ee368643 -- src index.ts prompts` prints nothing, and `npm test && npm run typecheck` pass — verified by those commands (ran at shape: nothing; 652 files, 2931 passed, 147 skipped, `typecheck` clean)
 
 ## Now
-Slice 4 (Pilot shows whether it tells) is stopped for the owner's answer, on `long-sessions/04-pilot-shows-whether-it-tells` at `bc02c11b`: all 64 fixes passed in both arms, for $53.98, and the full run would cost about $108 more. Next: `resume` with the answer.
+Slice 4 (Pilot shows whether it tells) is on `long-sessions/04-pilot-shows-whether-it-tells` at `bc02c11b`; the owner picked no harder session and no full run. Next: reshape the Destination, "The full run is recorded" and slice 5 (Full run is recorded) to the pilot, then land slice 4 from step 6.
 
 ## Design
 - **Chosen:** `lib.mjs` gains a runner that keeps one Pi open in `--mode rpc` and sends it prompt after prompt, waiting for `agent_settled`. A `long-session` task is a list of `real-fix` tasks: its runner prepares the first tree, then for each fix prompts, runs that fix's `verify`, and puts the next starting tree in place. A session is one job for the cap and the schedule; it writes one result line per fix. Probed at shape on Pi 1.11.0 with `gpt-6-luna`: two prompts in one process, the file changed between them, and both arms' `edit` refused the outdated line.
@@ -69,7 +69,7 @@ Slice 4 (Pilot shows whether it tells) is stopped for the owner's answer, on `lo
 - Taken from hashline-worth's follow-ups: its leftover on `high` thinking and the two prompts.
 
 ## Stops
-- slice 4 (Pilot shows whether it tells) · 2026-12-27 · open
+- slice 4 (Pilot shows whether it tells) · 2026-12-27 · answered 2026-12-27: 1
   why: the pilot is done and all 64 fixes passed in both arms, so the full run, about $108 more, can show a gap in cost but hardly one in passes
   needs: the owner's go, change or stop on the full run, and its cap if it goes
   1. No harder session and no full run, $0 → reshape: the Destination and "The full run is recorded" name the pilot as the recorded run, slice 5 (Full run is recorded) becomes the pilot's section in `docs/tool-cost.md`; then land slice 4 from step 6
