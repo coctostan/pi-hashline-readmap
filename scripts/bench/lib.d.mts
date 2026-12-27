@@ -17,7 +17,7 @@ export interface EventSummary {
   tokens: number;
   /** Input, cache-read and cache-write tokens of every assistant message. */
   inputTokens: number;
-  /** Those of the first message that reports any, so the size of the prompt it answers; null when none does. */
+  /** Those of the first message that reports any: the first request's, or, when that failed, its retry's, which sends the same prompt; null when none does. */
   promptTokens: number | null;
   cost: number;
   models: string[];
@@ -27,6 +27,8 @@ export function runPi(options: RunPiOptions): Promise<RunPiResult>;
 export interface OpenPi {
   /** One prompt's answer: its own events, and code 0, or, when Pi ended or started no work, its exit code or null. `stopMs`: how long an abort may take before Pi is killed. */
   ask(prompt: string, timeoutMs: number, stopMs?: number): Promise<RunPiResult>;
+  /** Whether Pi is gone, so that no later prompt can be answered. */
+  ended(): boolean;
   close(): Promise<void>;
 }
 /** Keep one Pi open, so prompt after prompt goes to the same session. */

@@ -172,21 +172,33 @@ process.stdin.on("data", (chunk) => {
 		expect(await start(out, {}, "--resume", "--repeat", "2", "--max-cost", "0.5")).toBeNull();
 		expect(results(out)).toHaveLength(8);
 		expect(JSON.parse(readFileSync(join(out, "run.json"), "utf8"))).toMatchObject({ skipped: 1 });
+
+		// A harness stopped between two of a session's lines, or a file edited by hand, leaves no whole session.
+		const text = readFileSync(join(out, "results.jsonl"), "utf8").split("\n").slice(0, 8);
+		const before = readFileSync(join(out, "run.json"), "utf8");
+		for (const kept of [text.slice(0, 3), [...text.slice(0, 7), text[0]]]) {
+			writeFileSync(join(out, "results.jsonl"), `${kept.join("\n")}\n`);
+			expect(await start(out, {}, "--resume")).toContain("doesn't hold each fix of p/m|stock|older-fixes|1 once, in order");
+			expect(results(out)).toHaveLength(kept.length);
+			expect(readFileSync(join(out, "run.json"), "utf8")).toBe(before);
+		}
 	}, 300_000);
 
 	it.concurrent("records the fixes after a Pi that died as failed, at no cost", async () => {
 		const out = join(scratch, "died");
 		expect(await start(out, { STUB_DIE: "2" })).toBeNull();
 		const lines = results(out);
-		expect(lines.map(({ failure }) => failure)).toEqual([null, ...Array(7).fill("exit 7: ")]);
+		expect(lines.map(({ failure }) => failure)).toEqual([null, "exit 7: ", ...Array(6).fill(`exit null: Pi ended in ${session.fixes[1].id}`)]);
 		expect(lines.map(({ cost }) => cost)).toEqual([0.01, 0.02, 0, 0, 0, 0, 0, 0]);
+		// A fix never asked for has no workspace, so no hidden tests run on it: only the asked ones' failures can be the tests'.
+		expect(lines.map(({ diffs }) => diffs.length > 0)).toEqual([false, true, ...Array(6).fill(false)]);
 	}, 300_000);
 
 	it.concurrent("records a fix whose move failed as failed, and keeps those before it", async () => {
 		const out = join(scratch, "locked");
 		expect(await start(out, { STUB_LOCK: "2" })).toBeNull();
 		const lines = results(out);
-		expect(lines.map(({ failure }) => failure)).toEqual([null, null, ...Array(6).fill(expect.stringMatching(/^exit null: the move failed: .*git/))]);
+		expect(lines.map(({ failure }) => failure)).toEqual([null, null, ...Array(6).fill(expect.stringMatching(/^exit null: the move to bash-change-expires-anchors failed: .*git/))]);
 		expect(lines.map(({ cost }) => cost)).toEqual([0.01, 0.02, 0, 0, 0, 0, 0, 0]);
 	}, 300_000);
 

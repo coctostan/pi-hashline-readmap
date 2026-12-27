@@ -153,6 +153,7 @@ log(JSON.stringify(process.argv.slice(2)));
 	it("aborts an answer past its time, and takes the next prompt", async () => {
 		await withPi(`({ type }) => { if (type === "abort" || prompts === 2) say({ type: "agent_settled" }); else ${started} }`, async (pi) => {
 			expect(await pi.ask("slow", 200)).toMatchObject({ code: 0, timedOut: true });
+			expect(pi.ended()).toBe(false);
 			expect(await pi.ask("quick", 10_000)).toMatchObject({ code: 0, timedOut: false });
 		});
 	});
@@ -169,6 +170,7 @@ log(JSON.stringify(process.argv.slice(2)));
 			const answer = await pi.ask("one", 60_000);
 			expect(answer).toMatchObject({ code: 3, timedOut: false, stderr: "out of memory" });
 			expect(events(answer.stdout)).toEqual([{ type: "turn_end" }]);
+			expect(pi.ended()).toBe(true);
 			expect(await pi.ask("two", 60_000)).toMatchObject({ code: 3, stdout: "" });
 		});
 	});

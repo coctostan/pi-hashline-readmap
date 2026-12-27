@@ -567,7 +567,7 @@ describe("guardedWorker", () => {
 				if (job === 1) writeFileSync(join(repo, "src/a.ts"), "escaped\n");
 				return [{ job, cost: 0.01, pass: true, failure: null }];
 			};
-			const worker = guardedWorker(run, (results) => recorded.push(...results), { repo, exclude: [] });
+			const worker = guardedWorker(run, (result) => recorded.push(result), { repo, exclude: [] });
 			await expect(runJobs([0, 1, 2, 3], { concurrency: 1, maxCost: 1, spent: 0, maxRunCost: null }, worker)).rejects.toThrow(/checkout .* changed/);
 			expect(launched).toEqual([0, 1]);
 			expect(recorded).toEqual([
@@ -579,18 +579,17 @@ describe("guardedWorker", () => {
 		}
 	});
 
-	it("records a job's results together and returns their cost, and fails each when the checkout changed", async () => {
+	it("returns the cost of all a job's results, and fails each when the checkout changed", async () => {
 		const repo = gitRepo({ "src/a.ts": "a\n" });
 		try {
-			// Each job's in one call, so no reader of the record finds half of them.
-			const recorded: Array<Array<{ pass: boolean; failure: string | null }>> = [];
+			const recorded: Array<{ pass: boolean; failure: string | null }> = [];
 			const worker = guardedWorker(async (escape: boolean) => {
 				if (escape) writeFileSync(join(repo, "src/a.ts"), "escaped\n");
 				return [{ cost: 1, pass: true, failure: null }, { cost: 2, pass: false, failure: "check" }];
-			}, (results) => recorded.push(results), { repo, exclude: [] });
+			}, (result) => recorded.push(result), { repo, exclude: [] });
 			expect(await worker(false)).toEqual({ cost: 3 });
 			await expect(worker(true)).rejects.toThrow(/checkout .* changed/);
-			expect(recorded.map((results) => results.map(({ pass, failure }) => [pass, failure]))).toEqual([[[true, null], [false, "check"]], [[false, "checkout-changed"], [false, "checkout-changed"]]]);
+			expect(recorded.map(({ pass, failure }) => [pass, failure])).toEqual([[true, null], [false, "check"], [false, "checkout-changed"], [false, "checkout-changed"]]);
 		} finally {
 			rmSync(repo, { recursive: true, force: true });
 		}
@@ -603,7 +602,7 @@ describe("guardedWorker", () => {
 			const worker = guardedWorker(async (_job: number) => {
 				writeFileSync(join(repo, "src/a.ts"), "escaped\n");
 				return [{ cost: 0.01, pass: false, failure: "answer-reached" }];
-			}, (results) => recorded.push(...results), { repo, exclude: [] });
+			}, (result) => recorded.push(result), { repo, exclude: [] });
 			await expect(worker(0)).rejects.toThrow(/checkout .* changed/);
 			expect(recorded).toEqual([{ cost: 0.01, pass: false, failure: "answer-reached" }]);
 		} finally {

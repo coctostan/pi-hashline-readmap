@@ -644,7 +644,7 @@ export function checkoutTree(repo, exclude = []) {
 }
 
 /**
- * `run` for each job, its results passed to `record` together, and their cost in all returned. A run after which the
+ * `run` for each job, each of its results passed to `record`, and their cost in all returned. A run after which the
  * checkout's tree differs from before the first has every result recorded failed, as `answer-reached` if it was that,
  * and the worker throws, so `runJobs` launches nothing more.
  */
@@ -653,7 +653,10 @@ export function guardedWorker(run, record, { repo, exclude }) {
 	return async (job) => {
 		const results = await run(job);
 		const escaped = checkoutTree(repo, exclude) !== before;
-		record(escaped ? results.map((result) => ({ ...result, pass: false, failure: result.failure === "answer-reached" ? result.failure : "checkout-changed" })) : results);
+		for (const result of results) {
+			const failure = result.failure === "answer-reached" ? result.failure : "checkout-changed";
+			record(escaped ? { ...result, pass: false, failure } : result);
+		}
 		if (escaped) throw new Error(`The checkout ${repo} changed during a run, so no more runs were launched: revert the change, then --resume`);
 		return { cost: totalCost(results) };
 	};
@@ -696,11 +699,11 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 		cli: host.cli,
 	};
 	let answer = null;
-	const judge = async (step, proc, trace) => {
+	const judge = async (step, proc, trace, verify = step.verify) => {
 		mkdirSync(dirname(trace), { recursive: true });
 		writeFileSync(trace, proc.stdout + (proc.stderr ? `\n${JSON.stringify({ type: "stderr", text: proc.stderr })}\n` : ""));
 		// A check the workspace breaks is a failed run: thrown on, the run's cost would go unrecorded and the batch stop.
-		const diffs = await step.verify(workspace, CHECK_TIMEOUT_MS).catch((error) => [`check threw: ${error.message}`.slice(0, 300)]);
+		const diffs = await verify(workspace, CHECK_TIMEOUT_MS).catch((error) => [`check threw: ${error.message}`.slice(0, 300)]);
 		const score = scoreRun(proc.stdout);
 		const wrongModel = score.models.some((m) => m !== model);
 		// Once a session has seen an answer, its later fixes may use it too.
@@ -716,21 +719,29 @@ async function runOne({ task, arm, model, attempt }, opts, host) {
 	const runSession = async () => {
 		const results = [];
 		let pi;
+		// Why the session can go no further; its later fixes are recorded failed, with no workspace or tests of their own.
+		let stopped = null;
 		// What a fix's own events leave out: the folder, which RPC mode doesn't say, and the tools declared to an earlier fix.
 		let context = `${JSON.stringify({ type: "session", cwd: realpathSync(workspace) })}\n`;
 		try {
 			for (const [i, fix] of task.fixes.entries()) {
-				let proc;
 				try {
-					await fix.prepare(workspace);
-					pi ??= startPi(options);
-					proc = await pi.ask(`${fix.prompt}\n\n${SCRATCH_PROMPT}`, timeoutMs);
+					if (!stopped) await fix.prepare(workspace);
 				} catch (error) {
 					// What the model left can break a move, such as a locked git index; the fixes before it still count.
 					if (i === 0) throw error;
-					proc = { code: null, stdout: "", stderr: `the move failed: ${error.message.split("\n")[0]}`, timedOut: false, durationMs: 0 };
+					stopped = `the move to ${fix.id} failed: ${error.message.split("\n")[0]}`;
 				}
-				const result = await judge(fix, { ...proc, stdout: context + proc.stdout }, join(traces, name, `${i + 1}-${fix.id}.jsonl`));
+				const trace = join(traces, name, `${i + 1}-${fix.id}.jsonl`);
+				if (stopped) {
+					const unasked = { code: null, stdout: context, stderr: stopped, timedOut: false, durationMs: 0 };
+					results.push({ ...await judge(fix, unasked, trace, async () => []), session: task.id, place: i + 1 });
+					continue;
+				}
+				pi ??= startPi(options);
+				const proc = await pi.ask(`${fix.prompt}\n\n${SCRATCH_PROMPT}`, timeoutMs);
+				if (pi.ended()) stopped = `Pi ended in ${fix.id}`;
+				const result = await judge(fix, { ...proc, stdout: context + proc.stdout }, trace);
 				results.push({ ...result, session: task.id, place: i + 1 });
 				context += proc.stdout.split("\n").filter(isSystemMessage).map((line) => `${line}\n`).join("");
 			}
@@ -844,6 +855,11 @@ async function main(argv) {
 	// A job's results share its key, a session's by the session.
 	const key = (run) => `${run.model}|${run.arm}|${run.session ?? run.task}|${run.attempt}`;
 	const done = Map.groupBy(previous, key);
+	for (const [name, runs] of done) {
+		const session = LONG_SESSIONS.find(({ id }) => id === runs[0].session);
+		if (!session || isDeepStrictEqual(runs.map(({ task }) => task), session.fixes.map(({ id }) => id))) continue;
+		throw new Error(`--resume: ${resultsPath} doesn't hold each fix of ${name} once, in order: ${runs.length} lines for ${session.fixes.length} fixes. Delete its lines to run it again, taking the $${totalCost(runs).toFixed(4)} they cost off --max-cost`);
+	}
 	const jobs = planJobs({ tasks, arms, models: opts.models, repeat: opts.repeat })
 		.filter((job) => !done.has(key({ model: job.model, arm: job.arm.name, task: job.task.id, attempt: job.attempt })));
 	const run = {
@@ -865,14 +881,13 @@ async function main(argv) {
 		maxCost: opts.maxCost,
 		spent: spentBefore,
 		maxRunCost: previous.length ? Math.max(...[...done.values()].map(totalCost)) : null,
-	}, guardedWorker((job) => runOne(job, opts, host), (jobResults) => {
-		results.push(...jobResults);
-		// In one write: --resume takes a session with any line here for a whole one.
-		appendFileSync(resultsPath, jobResults.map((result) => `${JSON.stringify(result)}\n`).join(""));
-		for (const result of jobResults) {
-			const tools = Object.entries(result.toolCalls).map(([k, v]) => `${k}×${v}`).join(" ");
-			console.error(`[${++finished}/${expected}] ${result.pass ? "PASS" : "FAIL"} ${result.model} ${result.arm.padEnd(15)} ${`${result.session ? `${result.session}/${result.place} ` : ""}${result.task}#${result.attempt}`.padEnd(40)} $${result.cost.toFixed(4)} ${(result.durationMs / 1000).toFixed(0).padStart(4)}s ${tools}${result.pass ? "" : `  ${result.failure}${result.diffs[0] ? ` — ${result.diffs[0]}` : ""}`}`);
-		}
+	}, guardedWorker((job) => runOne(job, opts, host), (result) => {
+		results.push(result);
+		appendFileSync(resultsPath, JSON.stringify(result) + "\n");
+		const place = result.session ? `${result.session}/${result.place} ` : "";
+		const label = `${place}${result.task}#${result.attempt}`;
+		const tools = Object.entries(result.toolCalls).map(([k, v]) => `${k}×${v}`).join(" ");
+		console.error(`[${++finished}/${expected}] ${result.pass ? "PASS" : "FAIL"} ${result.model} ${result.arm.padEnd(15)} ${label.padEnd(40)} $${result.cost.toFixed(4)} ${(result.durationMs / 1000).toFixed(0).padStart(4)}s ${tools}${result.pass ? "" : `  ${result.failure}${result.diffs[0] ? ` — ${result.diffs[0]}` : ""}`}`);
 	}, { repo: REPO, exclude: [opts.out] }));
 	writeRun({ spent: outcome.spent, skipped: outcome.skipped, finishedAt: new Date().toISOString() });
 	const markdown = formatSummary({

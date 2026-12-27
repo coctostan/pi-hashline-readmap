@@ -20,7 +20,11 @@ function spawnPi({ cwd, model, thinking, extensions, cli, excludeTools = [], too
 	return child;
 }
 
-/** Kill Pi and what it runs, by its process group. */
+/**
+ * Kill Pi and its process group.
+ * shortcut: a bash command it was running has a group of its own and lives on; kill Pi's descendants if one is found
+ * slowing the runs after it. No result hangs on it: a killed Pi's run has failed, and so has the rest of its session.
+ */
 const killPi = (child) => {
 	try { process.kill(-child.pid, "SIGKILL"); } catch {}
 };
@@ -89,6 +93,7 @@ export function startPi(options) {
 		});
 	});
 	return {
+		ended: () => exit !== null,
 		ask: (prompt, timeoutMs, stopMs = STOP_MS) => new Promise((resolvePromise) => {
 			const started = Date.now();
 			let timedOut = false;

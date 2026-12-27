@@ -32,10 +32,10 @@ export function benchHost(
 ): { host: string; version: string; cli: string };
 /** The tree of everything in `repo` that git tracks or would add, outside `exclude`. */
 export function checkoutTree(repo: string, exclude?: string[]): string;
-/** A worker recording a job's results together, and returning their cost; on a job after which the checkout's tree changed it fails them all and throws. */
+/** A worker recording each result of a job, and returning their cost; on a job after which the checkout's tree changed it fails them all and throws. */
 export function guardedWorker<J, R extends { cost: number; pass: boolean; failure: string | null }>(
   run: (job: J) => Promise<R[]>,
-  record: (results: R[]) => void,
+  record: (result: R) => void,
   checkout: { repo: string; exclude: string[] },
 ): (job: J) => Promise<{ cost: number }>;
 
