@@ -577,7 +577,7 @@ A session's eight fixes share one conversation, so they aren't independent, and 
 | sonnet-5-6 | older-fixes | $4.96 | $5.04 | 1.02 |
 | sonnet-5-6 | newer-fixes | $4.36 | $4.56 | 1.05 |
 
-- **Cost:** Hashline's over Pi's, paired by session, with a 95% interval over the 2 sessions, is 1.15 (0.85 to 1.56) on Opus and 1.03 (0.87 to 1.23) on Sonnet. Both intervals hold 1, no gap. A gap had to pass about 35% on Opus and 19% on Sonnet to show. Two ratios fix an interval poorly: had they landed closer or further apart by chance, it would be much narrower or wider.
+- **Cost:** Hashline's over Pi's, paired by session, with a 95% interval over the 2 sessions, is 1.15 (0.85 to 1.56) on Opus and 1.03 (0.87 to 1.23) on Sonnet. Both intervals hold 1, no gap. With ratios this far apart, the dearer arm had to cost at least 35% on Opus or 19% on Sonnet more than the cheaper one for a gap to show. Two ratios fix an interval poorly: had they landed closer or further apart by chance, it would be much narrower or wider.
 - **Passes:** none can be seen where every fix passed. 16 of 16 still allows a true failure rate of 17% if every fix stands alone, or 78% if a session's eight always pass or fail together.
 - **Refused and stale-view edits:** no interval. One model in one arm made all of them, 2 and 7, and the other arm hardly called `edit`.
 - **By place:** no interval. A cell is two fixes.
